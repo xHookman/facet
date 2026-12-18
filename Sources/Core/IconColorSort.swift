@@ -214,7 +214,10 @@ enum IconColorIndex {
                 if s >= 0.33 && v >= 0.12 && v <= 0.98 {
                     chromatic += 1
                     let bin = min(bins - 1, Int(Double(h) * Double(bins)))
-                    let w = Double(s)
+                    // Weight by SURFACE (one vote per pixel), not by saturation, so the
+                    // colour covering the most area wins — a small vivid symbol no longer
+                    // outvotes a large softer background (Weather's sky beats its sun).
+                    let w = 1.0
                     let ang = Double(h) * 2 * .pi
                     binCos[bin] += cos(ang) * w
                     binSin[bin] += sin(ang) * w
