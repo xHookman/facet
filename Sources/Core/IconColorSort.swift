@@ -60,6 +60,22 @@ enum IconColorIndex {
         }
     }
 
+    /// Debug: copy each app's computed icon colour (in sorted order) to the
+    /// clipboard, so the exact HSB values can be inspected after a color sort.
+    static func copyDiagnostics(_ apps: [(String, String)]) {
+        var lines = ["Facet color-sort — \(apps.count) apps (sorted order):"]
+        for (name, bundleID) in apps {
+            if let c = hsb(for: bundleID) {
+                lines.append(String(format: "%@ — H=%.0f° S=%.0f%% V=%.0f%%",
+                                    name, c.h * 360, c.s * 100, c.v * 100))
+            } else {
+                lines.append("\(name) — (no icon)")
+            }
+        }
+        let text = lines.joined(separator: "\n")
+        DispatchQueue.main.async { UIPasteboard.general.string = text }
+    }
+
     // UIKit's icon call waits on the main thread, so fetch there (sync) when we're
     // on a background queue — the sort runs inside Task.detached.
     private static func mainThreadIcon(_ bundleID: String) -> UIImage? {

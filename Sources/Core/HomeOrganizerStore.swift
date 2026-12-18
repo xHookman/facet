@@ -517,6 +517,7 @@ final class HomeOrganizerStore {
         if action == .sort {
             if sortKey == .color {
                 apps.sort { IconColorIndex.less($0.bundleID, $1.bundleID) }
+                IconColorIndex.copyDiagnostics(apps.map { ($0.displayName, $0.bundleID) })
             } else {
                 apps.sort { a, b in
                     let cmp = a.displayName.localizedStandardCompare(b.displayName)
