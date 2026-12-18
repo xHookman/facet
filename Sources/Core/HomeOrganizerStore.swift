@@ -516,6 +516,7 @@ final class HomeOrganizerStore {
         var apps = try collectApps(on: sortedPages, includeFolders: includeFolders)
         if action == .sort {
             if sortKey == .color {
+                IconColorIndex.warmUp(apps.map { $0.bundleID })
                 apps.sort { IconColorIndex.less($0.bundleID, $1.bundleID) }
                 IconColorIndex.copyDiagnostics(apps.map { ($0.displayName, $0.bundleID) })
             } else {
@@ -677,6 +678,7 @@ final class HomeOrganizerStore {
         case .sort:
             let sortedApps: [String]
             if plan.sortKey == .color {
+                IconColorIndex.warmUp(pool)
                 sortedApps = pool.sorted { IconColorIndex.less($0, $1) }
             } else {
                 sortedApps = pool.sorted { a, b in
