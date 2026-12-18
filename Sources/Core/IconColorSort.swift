@@ -200,8 +200,18 @@ enum IconColorIndex {
         var chromatic = 0, opaque = 0
         var ar = 0.0, ag = 0.0, ab = 0.0   // overall average for the neutral fallback
 
-        var i = 0
-        while i < buf.count {
+        // iOS hands back system-app icons with opaque BLACK corners (the rounded
+        // mask filled in), which drags brightness and saturation down. Skip the
+        // corner regions — they're masked off on screen anyway.
+        let centre = Double(n - 1) / 2.0
+        let cornerLimit = Double(n) * 0.36
+
+        var idx = 0
+        while idx < n * n {
+            let x = idx % n, y = idx / n
+            let dx = abs(Double(x) - centre), dy = abs(Double(y) - centre)
+            if dx > cornerLimit && dy > cornerLimit { idx += 1; continue }
+            let i = idx * 4
             let a = Double(buf[i + 3]) / 255.0
             if a > 0.3 {
                 opaque += 1
@@ -226,7 +236,7 @@ enum IconColorIndex {
                     binW[bin] += w
                 }
             }
-            i += 4
+            idx += 1
         }
         guard opaque > 0 else { return nil }
 
