@@ -38,19 +38,36 @@ enum IconColorIndex {
         return c.h < 0 ? nil : c
     }
 
-    /// Apps with a colour first (hue, then saturation, then brightness); the rest
-    /// by bundle id, so the order is always deterministic.
+    /// Below this saturation an icon reads as white/grey/black, not as a colour:
+    /// its hue is just noise, so it must not be mixed into the rainbow.
+    private static let chromaMin = 0.20
+
+    /// Order: chromatic icons first as a hue rainbow, then the neutral
+    /// (white/grey/black) icons together light→dark, then apps with no colour.
     static func less(_ a: String, _ b: String) -> Bool {
-        switch (hsb(for: a), hsb(for: b)) {
-        case let (x?, y?):
+        let ca = hsb(for: a), cb = hsb(for: b)
+        let ra = rank(ca), rb = rank(cb)
+        if ra != rb { return ra < rb }
+        switch ra {
+        case 0: // chromatic: by hue, then saturation, then brightness
+            let x = ca!, y = cb!
             if x.h != y.h { return x.h < y.h }
             if x.s != y.s { return x.s < y.s }
             if x.v != y.v { return x.v < y.v }
             return a < b
-        case (_?, nil): return true
-        case (nil, _?): return false
-        case (nil, nil): return a < b
+        case 1: // neutral: brightest (white) → darkest (black)
+            let x = ca!, y = cb!
+            if x.v != y.v { return x.v > y.v }
+            return a < b
+        default: // no colour available
+            return a < b
         }
+    }
+
+    // 0 = chromatic, 1 = neutral (white/grey/black), 2 = no colour.
+    private static func rank(_ c: IconHSB?) -> Int {
+        guard let c = c else { return 2 }
+        return c.s < chromaMin ? 1 : 0
     }
 
     /// Resolve the colour of every id BEFORE sorting (the comparator only reads
@@ -159,22 +176,76 @@ enum IconColorIndex {
         return result
     }
 
+    // The icon's *dominant* colour, not its average: the hue that covers the most
+    // surface wins (so Weather sorts by its blue sky, not a muddy warm average).
+    // An icon whose colourful area is small (a logo on white) stays low-saturation
+    // and falls into the neutral bucket, as a person would expect.
     private static func averageHSB(_ image: UIImage) -> IconHSB? {
         guard let cg = image.cgImage else { return nil }
-        var px = [UInt8](repeating: 0, count: 4)
+        let n = 32
+        var buf = [UInt8](repeating: 0, count: n * n * 4)
         let space = CGColorSpaceCreateDeviceRGB()
         let info = CGImageAlphaInfo.premultipliedLast.rawValue
-        guard let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8,
-                                  bytesPerRow: 4, space: space, bitmapInfo: info) else { return nil }
+        guard let ctx = CGContext(data: &buf, width: n, height: n, bitsPerComponent: 8,
+                                  bytesPerRow: n * 4, space: space, bitmapInfo: info) else { return nil }
         ctx.interpolationQuality = .medium
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
 
-        let a = CGFloat(px[3]) / 255.0
-        guard a > 0 else { return nil }
-        let r = min(CGFloat(px[0]) / 255.0 / a, 1)
-        let g = min(CGFloat(px[1]) / 255.0 / a, 1)
-        let b = min(CGFloat(px[2]) / 255.0 / a, 1)
+        let bins = 36
+        var binCos = [Double](repeating: 0, count: bins)
+        var binSin = [Double](repeating: 0, count: bins)
+        var binS = [Double](repeating: 0, count: bins)
+        var binV = [Double](repeating: 0, count: bins)
+        var binW = [Double](repeating: 0, count: bins)
+        var chromatic = 0, opaque = 0
+        var ar = 0.0, ag = 0.0, ab = 0.0   // overall average for the neutral fallback
 
+        var i = 0
+        while i < buf.count {
+            let a = Double(buf[i + 3]) / 255.0
+            if a > 0.3 {
+                opaque += 1
+                let r = min(Double(buf[i]) / 255.0 / a, 1)
+                let g = min(Double(buf[i + 1]) / 255.0 / a, 1)
+                let b = min(Double(buf[i + 2]) / 255.0 / a, 1)
+                ar += r; ag += g; ab += b
+                var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0
+                UIColor(red: r, green: g, blue: b, alpha: 1).getHue(&h, saturation: &s, brightness: &v, alpha: nil)
+                if s >= 0.33 && v >= 0.12 && v <= 0.98 {
+                    chromatic += 1
+                    let bin = min(bins - 1, Int(Double(h) * Double(bins)))
+                    let w = Double(s)
+                    let ang = Double(h) * 2 * .pi
+                    binCos[bin] += cos(ang) * w
+                    binSin[bin] += sin(ang) * w
+                    binS[bin] += Double(s) * w
+                    binV[bin] += Double(v) * w
+                    binW[bin] += w
+                }
+            }
+            i += 4
+        }
+        guard opaque > 0 else { return nil }
+
+        // Dominant colour only when a real portion of the icon is colourful.
+        if Double(chromatic) >= Double(opaque) * 0.25 {
+            var best = 0, bestSum = -1.0
+            for c in 0..<bins {
+                let s = binW[c] + binW[(c + bins - 1) % bins] + binW[(c + 1) % bins]
+                if s > bestSum { bestSum = s; best = c }
+            }
+            let window = [(best + bins - 1) % bins, best, (best + 1) % bins]
+            var w = 0.0, cosSum = 0.0, sinSum = 0.0, sSum = 0.0, vSum = 0.0
+            for c in window { w += binW[c]; cosSum += binCos[c]; sinSum += binSin[c]; sSum += binS[c]; vSum += binV[c] }
+            if w > 0 {
+                var hue = atan2(sinSum, cosSum) / (2 * .pi)
+                if hue < 0 { hue += 1 }
+                return IconHSB(h: hue, s: sSum / w, v: vSum / w)
+            }
+        }
+
+        // Neutral / low-colour icon: overall average (low saturation → neutral bucket).
+        let r = ar / Double(opaque), g = ag / Double(opaque), b = ab / Double(opaque)
         var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0
         UIColor(red: r, green: g, blue: b, alpha: 1).getHue(&h, saturation: &s, brightness: &v, alpha: nil)
         return IconHSB(h: Double(h), s: Double(s), v: Double(v))
