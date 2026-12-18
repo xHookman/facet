@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-15
     timeout-minutes: 30
     env:
       REF: ${{ github.event.release.tag_name || inputs.ref || github.ref }}
@@ -35,11 +35,17 @@ jobs:
           ref: ${{ env.REF }}
           fetch-depth: 0
 
+      - name: Select latest Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
       - name: Print Xcode version
         run: xcodebuild -version
 
-      - name: Install ldid
-        run: brew install ldid
+      - name: Install tools
+        run: brew install ldid xcodegen
+
+      - name: Regenerate project
+        run: xcodegen generate
 
       - name: Build IPA
         id: build

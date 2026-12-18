@@ -67,6 +67,8 @@ struct OrganizerPlan: Identifiable {
     let folders: [OrganizerFolderPlan]
     let remainingLoose: [HomeScreenApp]
     let summaryText: String
+    /// For `.sort` plans: order by name (default) or by icon colour.
+    var sortKey: OrganizerSortKey = .name
 }
 
 struct OrganizerChatMessage: Identifiable {
@@ -504,7 +506,8 @@ final class HomeOrganizerStore {
     }
 
     /// Builds a previewable plan for local quick actions (Sort A→Z, Sort Z→A, Dissolve Folders) without writing to disk yet.
-    func buildQuickPlan(_ action: OrganizerActionKind, descending: Bool, selectedPages: [Int]) throws -> OrganizerPlan {
+    func buildQuickPlan(_ action: OrganizerActionKind, descending: Bool, selectedPages: [Int],
+                        sortKey: OrganizerSortKey = .name) throws -> OrganizerPlan {
         let sortedPages = selectedPages.sorted()
         guard !sortedPages.isEmpty else {
             throw HomeOrganizerError.io(L("Select at least one page."))
@@ -512,15 +515,21 @@ final class HomeOrganizerStore {
         let includeFolders = (action == .dissolve)
         var apps = try collectApps(on: sortedPages, includeFolders: includeFolders)
         if action == .sort {
-            apps.sort { a, b in
-                let cmp = a.displayName.localizedStandardCompare(b.displayName)
-                return descending ? (cmp == .orderedDescending) : (cmp == .orderedAscending)
+            if sortKey == .color {
+                apps.sort { IconColorIndex.less($0.bundleID, $1.bundleID) }
+            } else {
+                apps.sort { a, b in
+                    let cmp = a.displayName.localizedStandardCompare(b.displayName)
+                    return descending ? (cmp == .orderedDescending) : (cmp == .orderedAscending)
+                }
             }
         }
         let summary: String
         switch action {
         case .sort:
-            summary = descending ? L("Sort apps (Z → A)") : L("Sort apps (A → Z)")
+            summary = sortKey == .color
+                ? L("Sort apps by icon color")
+                : (descending ? L("Sort apps (Z → A)") : L("Sort apps (A → Z)"))
         case .dissolve:
             summary = L("Dissolve all folders on selected pages")
         default:
@@ -533,7 +542,8 @@ final class HomeOrganizerStore {
             selectedPages: sortedPages,
             folders: [],
             remainingLoose: apps,
-            summaryText: summary
+            summaryText: summary,
+            sortKey: sortKey
         )
     }
 
@@ -555,7 +565,9 @@ final class HomeOrganizerStore {
         case .group:
             return L("Auto Backup · AI Grouping")
         case .sort:
-            return plan.descending ? L("Auto Backup · Sort Z → A") : L("Auto Backup · Sort A → Z")
+            return plan.sortKey == .color
+                ? L("Auto Backup · Sort by Color")
+                : (plan.descending ? L("Auto Backup · Sort Z → A") : L("Auto Backup · Sort A → Z"))
         case .dissolve:
             return L("Auto Backup · Dissolve Folders")
         case .none:
@@ -662,11 +674,16 @@ final class HomeOrganizerStore {
         case .dissolve:
             newItems += pool
         case .sort:
-            let sortedApps = pool.sorted { a, b in
-                let na = IconThemeStore.friendlyName(for: a)
-                let nb = IconThemeStore.friendlyName(for: b)
-                let cmp = na.localizedStandardCompare(nb)
-                return plan.descending ? (cmp == .orderedDescending) : (cmp == .orderedAscending)
+            let sortedApps: [String]
+            if plan.sortKey == .color {
+                sortedApps = pool.sorted { IconColorIndex.less($0, $1) }
+            } else {
+                sortedApps = pool.sorted { a, b in
+                    let na = IconThemeStore.friendlyName(for: a)
+                    let nb = IconThemeStore.friendlyName(for: b)
+                    let cmp = na.localizedStandardCompare(nb)
+                    return plan.descending ? (cmp == .orderedDescending) : (cmp == .orderedAscending)
+                }
             }
             newItems += existingFolders + sortedApps
         case .group:
@@ -1263,7 +1280,8 @@ final class HomeOrganizerModel: ObservableObject {
     }
 
     /// Prepares a preview plan for local quick actions so the user always previews before applying.
-    func prepareQuickActionPreview(_ action: OrganizerActionKind, descending: Bool = false) async {
+    func prepareQuickActionPreview(_ action: OrganizerActionKind, descending: Bool = false,
+                                   sortKey: OrganizerSortKey = .name) async {
         let sorted = selectedPages.sorted()
         guard !sorted.isEmpty else {
             alertMessage = L("Select at least one page.")
@@ -1274,7 +1292,8 @@ final class HomeOrganizerModel: ObservableObject {
                 let plan = try HomeOrganizerStore.shared.buildQuickPlan(
                     action,
                     descending: descending,
-                    selectedPages: sorted
+                    selectedPages: sorted,
+                    sortKey: sortKey
                 )
                 return .success(plan)
             } catch {

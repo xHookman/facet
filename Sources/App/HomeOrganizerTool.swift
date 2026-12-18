@@ -94,6 +94,13 @@ struct HomeOrganizerTool: View {
                         }
                         .disabled(model.busy || model.selectedPages.isEmpty)
 
+                        Button {
+                            Task { await model.prepareQuickActionPreview(.sort, sortKey: .color) }
+                        } label: {
+                            Label(L("Sort Apps by Icon Color"), systemImage: "paintpalette")
+                        }
+                        .disabled(model.busy || model.selectedPages.isEmpty)
+
                         Button(role: .destructive) {
                             Task { await model.prepareQuickActionPreview(.dissolve) }
                         } label: {
