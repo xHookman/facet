@@ -109,6 +109,36 @@ final class ThemePackModel: ObservableObject {
         alertMessage = message
     }
 
+    func applyGlossy(intensity: Double) async {
+        guard !busy else { return }
+        busy = true
+        busyTitle = L("Applying glossy icons…")
+        log = []
+        let collector = LineCollector(tag: "gloss")
+        let outcome = await Task.detached(priority: .userInitiated) {
+            let store = IconThemeStore.shared
+            // Already-themed apps show their WebClip on the Home Screen: map back to the app.
+            let appForClip = Dictionary(store.loadRecords().map { ($0.webclipID, $0.bundleID) },
+                                        uniquingKeysWith: { first, _ in first })
+            var ids: [String] = []
+            for app in (try? store.scanHomeScreenApps()) ?? [] {
+                let id = appForClip[app.bundleID] ?? app.bundleID
+                // Real apps have a dotted bundle id; other WebClips don't.
+                if id.contains("."), !ids.contains(id) { ids.append(id) }
+            }
+            return store.applyGlossy(to: ids, options: .init(intensity: intensity),
+                                     log: { collector.add($0) })
+        }.value
+        busy = false
+        log = collector.snapshot
+        refresh()
+        offerRespring = outcome.applied > 0
+        var message = "\(outcome.applied) " + L("icon(s) applied.")
+        if !outcome.failed.isEmpty { message += " \(outcome.failed.count) " + L("skipped.") }
+        message += " " + L("Refresh SpringBoard to see them.")
+        alertMessage = message
+    }
+
     func restoreAll() async {
         guard !busy else { return }
         busy = true
@@ -143,6 +173,7 @@ struct ThemePackTool: View {
     @StateObject private var model = ThemePackModel()
     @State private var showImporter = false
     @State private var confirmRestore = false
+    @State private var glossIntensity = 1.0
 
     var body: some View {
         List {
@@ -169,6 +200,24 @@ struct ThemePackTool: View {
                     }
                     .disabled(model.busy || preview.match.covered.isEmpty)
                 }
+            }
+
+            Section {
+                VStack(alignment: .leading) {
+                    Text(L("Intensity")) + Text(String(format: " %.0f%%", glossIntensity * 100))
+                        .foregroundStyle(.secondary)
+                    Slider(value: $glossIntensity, in: 0.5...1.5, step: 0.1)
+                }
+                Button {
+                    Task { await model.applyGlossy(intensity: glossIntensity) }
+                } label: {
+                    Label(L("Apply to All Apps"), systemImage: "sparkles")
+                }
+                .disabled(model.busy)
+            } header: {
+                Text(L("Glossy Icons (iOS 6)"))
+            } footer: {
+                Text(L("Uses each app's current official icon from the App Store and adds the iOS 6 shine and bevel on top."))
             }
 
             if model.hasBackup || !model.records.isEmpty {
