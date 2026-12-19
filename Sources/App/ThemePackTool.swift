@@ -205,7 +205,7 @@ struct ThemePackTool: View {
             Section {
                 VStack(alignment: .leading) {
                     Text(L("Intensity")) + Text(String(format: " %.0f%%", glossIntensity * 100))
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(.secondary)
                     Slider(value: $glossIntensity, in: 0.5...1.5, step: 0.1)
                 }
                 Button {
