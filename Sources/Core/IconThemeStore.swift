@@ -268,7 +268,8 @@ final class IconThemeStore {
 
         // 4. Update IconState.plist (+ DesiredIconState.plist if present)
         if hideOriginal {
-            let swapped = try swapInIconState(from: cleanID, to: webclipID, appendIfMissing: true, log: log)
+            let swapped = try swapInIconState(from: cleanID, to: webclipID, appendIfMissing: true,
+                                              ignore: cleanID, log: log)
             log(swapped ? "replaced \(cleanID) in place with \(webclipID)" : "added \(webclipID) to home screen")
         } else {
             _ = try appendToIconStateIfAbsent(webclipID, log: log)
@@ -304,7 +305,8 @@ final class IconThemeStore {
         }
 
         if record.hideOriginal {
-            _ = try swapInIconState(from: record.webclipID, to: record.bundleID, appendIfMissing: false, log: log)
+            _ = try swapInIconState(from: record.webclipID, to: record.bundleID, appendIfMissing: false,
+                                    unignore: record.bundleID, log: log)
             log("restored \(record.bundleID) in IconState.plist")
         } else {
             try removeFromIconState(record.webclipID, log: log)
@@ -380,8 +382,14 @@ final class IconThemeStore {
         return result
     }
 
+    /// Swap one identifier for another across the layout. `ignore`, if set, is added
+    /// to the root `ignored` list; `unignore`, if set, is removed from it. SpringBoard
+    /// re-adds any installed app that is neither on a page nor in `ignored`, so a
+    /// hidden original must be listed there to stay in the App Library only.
     private func swapInIconState(from oldID: String, to newID: String,
-                                 appendIfMissing: Bool, log: (String) -> Void) throws -> Bool {
+                                 appendIfMissing: Bool,
+                                 ignore: String? = nil, unignore: String? = nil,
+                                 log: (String) -> Void) throws -> Bool {
         var swappedPrimary = false
         for (path, _, layout) in try layouts() {
             var dict = layout
@@ -393,6 +401,9 @@ final class IconThemeStore {
             if let lists = dict["iconLists"] {
                 dict["iconLists"] = replaceValue(lists, from: oldID, to: newID, replaced: &replaced)
             }
+
+            if let ignore { setIgnored(&dict, id: ignore, present: true) }
+            if let unignore { setIgnored(&dict, id: unignore, present: false) }
 
             if !replaced && appendIfMissing && !containsIdentifier(dict, id: newID) {
                 var pages = (dict["iconLists"] as? [Any]) ?? []
@@ -446,6 +457,35 @@ final class IconThemeStore {
             let encoded = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
             try writeRawFile(path, data: encoded)
         }
+    }
+
+    /// Add or remove `id` in the root `ignored` list (apps kept off the Home Screen,
+    /// in the App Library only). Entries are usually bundle-id strings, but some
+    /// layouts wrap them in a dict keyed by an identifier field, so match either.
+    private func setIgnored(_ dict: inout [String: Any], id: String, present: Bool) {
+        var ignored = (dict["ignored"] as? [Any]) ?? []
+        let has = ignored.contains { ignoredID($0) == id }
+        if present, !has {
+            if let template = ignored.first as? [String: Any],
+               let key = template.keys.first(where: { $0.lowercased().contains("identifier") }) {
+                ignored.append([key: id])
+            } else {
+                ignored.append(id)
+            }
+        } else if !present, has {
+            ignored.removeAll { ignoredID($0) == id }
+        }
+        dict["ignored"] = ignored
+    }
+
+    private func ignoredID(_ entry: Any) -> String? {
+        if let s = entry as? String { return s }
+        if let d = entry as? [String: Any] {
+            for (k, v) in d where k.lowercased().contains("identifier") {
+                if let s = v as? String { return s }
+            }
+        }
+        return nil
     }
 
     private func replaceValue(_ value: Any, from oldID: String, to newID: String, replaced: inout Bool) -> Any {
