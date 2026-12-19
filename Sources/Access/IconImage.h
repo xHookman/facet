@@ -14,4 +14,12 @@ NS_ASSUME_NONNULL_BEGIN
 /// (or only a placeholder). Safe to call for any id, including WebClip ids.
 UIImage * _Nullable FacetAppIconImage(NSString *bundleID);
 
+/// The app's user-facing localized name (e.g. "Photos", "Doctolib") from
+/// LaunchServices, or nil if LaunchServices has none for this id.
+NSString * _Nullable FacetAppDisplayName(NSString *bundleID);
+
+/// The app's first registered URL scheme (e.g. "doctolib"), or nil if it has
+/// none. Used so a launcher WebClip's fallback URL opens the app, not Safari.
+NSString * _Nullable FacetAppURLScheme(NSString *bundleID);
+
 NS_ASSUME_NONNULL_END

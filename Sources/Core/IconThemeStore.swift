@@ -246,7 +246,18 @@ final class IconThemeStore {
         try writeRawFile(iconPath, data: iconPNG)
         log("wrote \(webclipID).webclip/icon.png (\(iconPNG.count)B)")
 
-        // 3. Write Info.plist with ApplicationBundleIdentifier (direct app launch, no Safari)
+        // 3. Write Info.plist. ApplicationBundleIdentifier makes SpringBoard launch
+        //    the app directly. Some iOS versions ALSO navigate the fallback URL, which
+        //    pops Safari open on a web address; pointing that URL at the app's own URL
+        //    scheme (e.g. "doctolib://") keeps the fallback inside the app. Apps with no
+        //    registered scheme keep a dummy host.
+        let fallbackURL: String
+        if let scheme = FacetAppURLScheme(cleanID)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !scheme.isEmpty {
+            fallbackURL = "\(scheme)://"
+        } else {
+            fallbackURL = "https://facet.local"
+        }
         let info: [String: Any] = [
             "ApplicationBundleIdentifier": cleanID,
             "Title": cleanTitle,
@@ -255,7 +266,7 @@ final class IconThemeStore {
             "IconIsPrecomposed": true,
             "IconIsScreenShotBased": false,
             "RemovalDisallowed": false,
-            "URL": "https://facet.local",
+            "URL": fallbackURL,
         ]
         guard let infoData = try? PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0) else {
             throw IconThemeError.io("could not encode WebClip Info.plist")
@@ -534,50 +545,15 @@ final class IconThemeStore {
 
     // MARK: - Friendly App Name Lookup
 
+    /// The app's own display name, as iOS shows it under the icon, in the device's
+    /// language. Falls back to the last bundle-id component when LaunchServices has
+    /// no name for the id (e.g. an app that isn't installed).
     static func friendlyName(for bundleID: String) -> String {
-        let known: [String: String] = [
-            "com.tencent.xin": "WeChat · 微信",
-            "com.tencent.mqq": "QQ",
-            "com.alipay.iphoneclient": "Alipay · 支付宝",
-            "com.ss.iphone.ugc.Aweme": "Douyin · 抖音",
-            "com.zhiliaoapp.musically": "TikTok",
-            "com.xingin.discover": "Xiaohongshu · 小红书",
-            "tv.danmaku.bilianime": "Bilibili · 哔哩哔哩",
-            "com.taobao.taobao4iphone": "Taobao · 淘宝",
-            "com.360buy.jdmobile": "JD · 京东",
-            "com.sina.weibo": "Weibo · 微博",
-            "com.netease.cloudmusic": "NetEase Music · 网易云音乐",
-            "com.tencent.QQMusic": "QQ Music · QQ音乐",
-            "com.autonavi.amap": "Amap · 高德地图",
-            "com.baidu.map": "Baidu Maps · 百度地图",
-            "ph.telegra.Telegraph": "Telegram",
-            "com.atebits.Tweetie2": "X",
-            "com.burbn.instagram": "Instagram",
-            "com.google.ios.youtube": "YouTube",
-            "com.apple.Preferences": "Settings · 设置",
-            "com.apple.mobilephone": "Phone · 电话",
-            "com.apple.MobileSMS": "Messages · 信息",
-            "com.apple.mobilesafari": "Safari",
-            "com.apple.mobileslideshow": "Photos · 照片",
-            "com.apple.camera": "Camera · 相机",
-            "com.apple.Music": "Music · 音乐",
-            "com.apple.AppStore": "App Store",
-            "com.apple.Passbook": "Wallet · 钱包",
-            "com.apple.mobilemail": "Mail · 邮件",
-            "com.apple.mobilenotes": "Notes · 备忘录",
-            "com.apple.mobilecal": "Calendar · 日历",
-            "com.apple.mobiletimer": "Clock · 时钟",
-            "com.apple.weather": "Weather · 天气",
-            "com.apple.Maps": "Maps · 地图",
-            "com.apple.DocumentsApp": "Files · 文件",
-            "com.apple.shortcuts": "Shortcuts · 快捷指令",
-            "com.apple.calculator": "Calculator · 计算器",
-            "com.apple.Health": "Health · 健康",
-            "com.apple.facetime": "FaceTime",
-        ]
-        if let name = known[bundleID] { return name }
-        let last = bundleID.split(separator: ".").last.map(String.init) ?? bundleID
-        return last
+        if let name = FacetAppDisplayName(bundleID)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            return name
+        }
+        return bundleID.split(separator: ".").last.map(String.init) ?? bundleID
     }
 }
 
