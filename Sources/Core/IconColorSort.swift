@@ -6,6 +6,8 @@
 //  light pixels don't vote for arbitrary hues.
 //
 //  Icon source, in order:
+//    0. A custom icon the user has applied (theme pack or Custom App Icons), so the
+//       sort matches what's actually on the Home Screen.
 //    1. The system-rendered icon for Apple's built-in apps (FacetAppIconImage).
 //    2. The App Store artwork via the public iTunes Lookup API, for other apps.
 //  Apps with no obtainable icon yield no colour and sort last.
@@ -124,9 +126,25 @@ enum IconColorIndex {
         lock.unlock()
         guard !todo.isEmpty else { return }
 
+        // 0) A custom icon the user has applied wins, so the colour matches the icon
+        //    actually on the Home Screen rather than the App Store artwork.
+        let themed = Dictionary(IconThemeStore.shared.loadRecords().map { ($0.bundleID, $0) },
+                                uniquingKeysWith: { first, _ in first })
+        var remaining: [String] = []
+        for id in todo {
+            if let record = themed[id],
+               let data = IconThemeStore.shared.thumbnailData(for: record),
+               let img = UIImage(data: data), let c = analyze(img) {
+                store(id, c, "custom")
+            } else {
+                remaining.append(id)
+            }
+        }
+        guard !remaining.isEmpty else { return }
+
         // 1) System-rendered icons (Apple's built-in apps).
         var needNet: [String] = []
-        for id in todo {
+        for id in remaining {
             if let img = mainThreadIcon(id), let c = analyze(img) {
                 store(id, c, "device")
             } else {
@@ -172,11 +190,12 @@ enum IconColorIndex {
 
     /// Debug helper: copy each app's resolved colour and its source to the clipboard.
     static func copyDiagnostics(_ apps: [(String, String)]) {
-        var dev = 0, appst = 0, non = 0
+        var custom = 0, dev = 0, appst = 0, non = 0
         var lines: [String] = []
         for (name, bid) in apps {
             let src = sourceOf(bid)
             switch src {
+            case "custom": custom += 1
             case "device": dev += 1
             case "appstore": appst += 1
             default: non += 1
@@ -191,7 +210,7 @@ enum IconColorIndex {
                 lines.append("\(name) [\(src)] — (no colour)")
             }
         }
-        let header = "Icon colour sort — \(apps.count) apps: device=\(dev), appstore=\(appst), none=\(non)"
+        let header = "Icon colour sort — \(apps.count) apps: custom=\(custom), device=\(dev), appstore=\(appst), none=\(non)"
         let text = ([header] + lines).joined(separator: "\n")
         DispatchQueue.main.async { UIPasteboard.general.string = text }
     }
