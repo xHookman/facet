@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 //  IconImage.m
-//  Robust app-icon resolution, ported from WQ Files' proven cascade:
+//  App-icon resolution cascade (approach adapted from WQ Files):
 //    1. UIKit private icon API (_applicationIconImageForBundleIdentifier:format:scale:)
-//    2. detect iOS's blank grey placeholder and reject it
-//    3. fall back to LSApplicationProxy iconDataForVariant: (works on iOS 26/27
-//       where UIKit only hands out the placeholder)
-//  No bundle reads, so it works under hotd0g / inside LiveContainer.
+//    2. detect and reject the system's blank placeholder icon
+//    3. fall back to LSApplicationProxy iconDataForVariant:, which still returns a
+//       rendered icon on versions where the UIKit call only yields the placeholder
+//  Reads no app bundles, so it needs no extra file access.
 //
 
 #import "IconImage.h"
