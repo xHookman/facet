@@ -179,6 +179,8 @@ struct ThemePackTool: View {
                         Label(L("Remove Theme & Restore Layout"), systemImage: "arrow.uturn.backward")
                     }
                     .disabled(model.busy)
+                } footer: {
+                    Text(L("After a refresh, iOS puts the original apps back on new pages at the end of the Home Screen. To hide them, press and hold an empty spot, tap the row of page dots, and uncheck those pages — the apps stay in the App Library and in Search."))
                 }
             }
         }
