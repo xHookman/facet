@@ -126,11 +126,14 @@ public enum ThemeArchive {
                 count += 1
                 guard count <= maxEntries else { throw ThemeArchiveError.tooManyEntries }
 
-                // Validate EVERY path, even the ones we skip: a hostile archive aborts.
-                guard let target = safeDestination(for: entry.path, in: dest) else {
-                    throw ThemeArchiveError.unsafePath(entry.path)
-                }
+                // Only PNGs and Info.plist are extracted. Skip everything else first
+                // (directories, macOS metadata, odd entries) so a stray entry never
+                // aborts an otherwise-valid import.
                 guard entry.type == .file, isWanted(entry.path) else { continue }
+
+                // Never write an entry whose path escapes the destination ("zip slip");
+                // skip it rather than failing the whole import.
+                guard let target = safeDestination(for: entry.path, in: dest) else { continue }
 
                 // Declared sizes can lie; this still stops naive zip bombs early.
                 let size = Int64(entry.uncompressedSize)

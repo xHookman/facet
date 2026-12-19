@@ -158,6 +158,15 @@ public enum ThemePackParser {
             return (grand.deletingLastPathComponent(), folderID,
                     ParsedName(bundleID: folderID, scale: p.scale, isLarge: p.isLarge, isPad: p.isPad))
         }
+
+        // Generic layout: <folder>/<bundleID>[-large][@Nx].png — used by Felicity and
+        // many packs that have no IconBundles/ folder. The icons sit directly in a
+        // named variant folder. Require a dotted bundle id so ordinary images
+        // (icon.png, background.png, preview.png) aren't taken for app icons. The
+        // folder holding the PNGs is the theme root, so each variant is its own pack.
+        if let p = parseName(stem), p.bundleID.contains(".") {
+            return (parent, p.bundleID, p)
+        }
         return nil
     }
 

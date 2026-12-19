@@ -40,7 +40,14 @@ final class ThemePackModel: ObservableObject {
             do {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                let dir = try ThemeArchive.extract(url)
+                // Copy the picked file into our own storage first — a security-scoped /
+                // sandboxed URL (e.g. via LiveContainer) often can't be opened in place.
+                let data = try Data(contentsOf: url)
+                let tmp = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString).appendingPathExtension("zip")
+                try data.write(to: tmp)
+                defer { try? FileManager.default.removeItem(at: tmp) }
+                let dir = try ThemeArchive.extract(tmp)
                 let pack = try ThemePackParser.parse(directory: dir)
                 let installed = (try? IconThemeStore.shared.scanHomeScreenApps())?.map(\.bundleID) ?? []
                 let match = ThemeMatcher.match(installed: installed, pack: pack)
@@ -58,7 +65,25 @@ final class ThemePackModel: ObservableObject {
             preview = p
         case .failure(let error):
             preview = nil
-            alertMessage = L("Couldn't read the theme: ") + error.localizedDescription
+            alertMessage = Self.describe(error)
+        }
+    }
+
+    /// Human-readable reason for an import failure.
+    static func describe(_ error: Error) -> String {
+        switch error {
+        case ThemeArchiveError.unreadableArchive:
+            return L("This .zip is unreadable — likely an incomplete or corrupt download. Try downloading it again.")
+        case ThemeArchiveError.tooManyEntries, ThemeArchiveError.tooLarge:
+            return L("This theme archive is too large.")
+        case ThemeArchiveError.unsafePath:
+            return L("This theme archive contains an unsafe file path.")
+        case ThemePackError.noIcons:
+            return L("No app icons found in this theme (it needs PNG files named by bundle id, e.g. com.apple.camera.png).")
+        case ThemePackError.notADirectory:
+            return L("Couldn't open the extracted theme folder.")
+        default:
+            return L("Couldn't read the theme: ") + error.localizedDescription
         }
     }
 
