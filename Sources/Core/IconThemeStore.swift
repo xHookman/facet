@@ -264,8 +264,12 @@ final class IconThemeStore {
             fallbackURL = "\(scheme)://"
             log("launch url for \(cleanID): \(fallbackURL)")
         } else {
-            fallbackURL = "facet-launch://open"
-            log("launch url for \(cleanID): no URL scheme found, using no-op scheme")
+            // The clip hands its URL to the launched app as an opening URL. A web
+            // address bounces to Safari; a bogus scheme makes the app try (and fail)
+            // to interpret it. An empty URL gives the app nothing to act on, so it
+            // just opens normally. The URL key is still present, so the clip is valid.
+            fallbackURL = ""
+            log("launch url for \(cleanID): no URL scheme found, using empty url")
         }
         let info: [String: Any] = [
             "ApplicationBundleIdentifier": cleanID,
