@@ -256,8 +256,10 @@ final class IconThemeStore {
         if let scheme = FacetAppURLScheme(cleanID)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !scheme.isEmpty {
             fallbackURL = "\(scheme)://"
+            log("launch url for \(cleanID): \(fallbackURL)")
         } else {
             fallbackURL = "https://facet.local"
+            log("launch url for \(cleanID): no URL scheme found, using web fallback")
         }
         let info: [String: Any] = [
             "ApplicationBundleIdentifier": cleanID,
