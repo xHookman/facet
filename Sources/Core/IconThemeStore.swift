@@ -194,6 +194,7 @@ final class IconThemeStore {
         collect(dict["buttonBar"])
         collect(dict["iconLists"])
 
+        AppName.resolve(found)
         return found.map { id in
             HomeScreenApp(bundleID: id, displayName: Self.friendlyName(for: id))
         }
@@ -545,15 +546,11 @@ final class IconThemeStore {
 
     // MARK: - Friendly App Name Lookup
 
-    /// The app's own display name, as iOS shows it under the icon, in the device's
-    /// language. Falls back to the last bundle-id component when LaunchServices has
-    /// no name for the id (e.g. an app that isn't installed).
+    /// The app's user-facing name for an icon label. Resolved by `AppName`: a cached
+    /// App Store name, a built-in Apple app name, or a readable bundle-id fallback.
+    /// Call `AppName.resolve(_:)` first (off the main thread) to fill the cache.
     static func friendlyName(for bundleID: String) -> String {
-        if let name = FacetAppDisplayName(bundleID)?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-            return name
-        }
-        return bundleID.split(separator: ".").last.map(String.init) ?? bundleID
+        AppName.name(for: bundleID)
     }
 }
 

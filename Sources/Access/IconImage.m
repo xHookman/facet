@@ -93,29 +93,6 @@ static UIImage *facet_ls_proxy_icon(NSString *bundleID) {
     return nil;
 }
 
-NSString * _Nullable FacetAppDisplayName(NSString *bundleID) {
-    if (bundleID.length == 0) return nil;
-    Class cls = NSClassFromString(@"LSApplicationProxy");
-    SEL factory = NSSelectorFromString(@"applicationProxyForIdentifier:");
-    if (!cls || ![cls respondsToSelector:factory]) return nil;
-    id proxy = ((id (*)(id, SEL, id))objc_msgSend)(cls, factory, bundleID);
-    if (!proxy) return nil;
-    // Prefer the user-facing localized name; fall back to the raw name.
-    for (NSString *selName in @[@"localizedName", @"localizedNameForContext:", @"itemName"]) {
-        SEL sel = NSSelectorFromString(selName);
-        if (![proxy respondsToSelector:sel]) continue;
-        id name = nil;
-        @try {
-            if ([selName hasSuffix:@":"])
-                name = ((id (*)(id, SEL, id))objc_msgSend)(proxy, sel, nil);
-            else
-                name = ((id (*)(id, SEL))objc_msgSend)(proxy, sel);
-        } @catch (NSException *__unused ex) { continue; }
-        if ([name isKindOfClass:NSString.class] && [name length] > 0) return name;
-    }
-    return nil;
-}
-
 NSString * _Nullable FacetAppURLScheme(NSString *bundleID) {
     if (bundleID.length == 0) return nil;
     Class cls = NSClassFromString(@"LSApplicationProxy");

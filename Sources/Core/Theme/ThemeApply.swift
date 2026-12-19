@@ -23,6 +23,8 @@ extension IconThemeStore {
                     log: (String) -> Void) -> ThemeApplyOutcome {
         var outcome = ThemeApplyOutcome()
         let options = ThemeIconRenderer.Options(side: iconSide)
+        // Fetch real app names once, up front, so every label is correct.
+        AppName.resolve(match.covered.map(\.bundleID))
         for covered in match.covered {
             do {
                 let png = try ThemeIconRenderer.renderPNG(candidates: covered.candidates, options: options)
