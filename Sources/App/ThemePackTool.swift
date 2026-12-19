@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 //  ThemePackTool.swift
-//  Import an icon-theme pack (.zip, IconBundles layout) and apply it in one go:
-//  every installed app the theme covers gets a themed WebClip that hides the
-//  original. Removal reuses IconThemeStore's "restore all & original layout".
+//  Import an icon-theme .zip and apply it in one go: every installed app the
+//  theme covers gets a themed WebClip that hides the original. Removal reuses
+//  IconThemeStore's restore-all.
 //
 
 import SwiftUI
@@ -154,7 +154,7 @@ struct ThemePackTool: View {
                 }
                 .disabled(model.busy)
             } footer: {
-                Text(L("Import an icon theme pack (IconBundles layout). Each matching app gets a themed WebClip and its original is hidden."))
+                Text(L("Import an icon theme pack. Each matching app gets a themed WebClip and its original is hidden."))
             }
 
             if let preview = model.preview {

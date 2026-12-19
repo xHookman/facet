@@ -18,7 +18,7 @@ import CoreGraphics
 public enum ThemeIconRenderer {
 
     public enum Mode: Equatable {
-        /// Whole image visible, transparent margins if not square (v1 behaviour).
+        /// Whole image visible, transparent margins if not square.
         case fit
         /// Square fully covered, overflow cropped (centred).
         case fill
@@ -53,11 +53,6 @@ public enum ThemeIconRenderer {
     }
 
     // MARK: Public API
-
-    /// Load the image at `url` and return a square PNG (v1-compatible signature).
-    public static func render(_ url: URL, side: Int = 180) -> Data? {
-        try? renderPNG(url, options: Options(side: side))
-    }
 
     /// Square PNG, or a typed error explaining why the file can't be used.
     public static func renderPNG(_ url: URL, options: Options = .init()) throws -> Data {

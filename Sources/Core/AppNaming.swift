@@ -109,8 +109,8 @@ enum AppName {
         return name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Last bundle-id component, de-camel-cased ("fr.doctolib.www" → "Www" is poor, so
-    /// prefer a longer meaningful component when the last one is a bare "www"/"ios").
+    /// Capitalised last meaningful component of the id, skipping filler like "www"
+    /// or "ios" so "fr.doctolib.www" reads as "Doctolib" rather than "Www".
     private static func fallback(for bundleID: String) -> String {
         let parts = bundleID.split(separator: ".").map(String.init)
         let skip: Set<String> = ["www", "ios", "iphone", "ipad", "app", "mobile", "com", "fr", "org", "net", "io"]

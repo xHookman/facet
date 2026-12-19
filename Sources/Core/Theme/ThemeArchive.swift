@@ -1,34 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 //  ThemeArchive.swift
-//  Safe extraction of an imported theme .zip, upstream of ThemePackParser.
-//
-//  Dependency: ZIPFoundation (MIT, pure Swift, SPM) —
-//    .package(url: "https://github.com/weichsel/ZIPFoundation.git", from: "0.9.19")
-//  It sits on Apple's Compression framework for DEFLATE and handles what a
-//  hand-written reader would have to redo: central directory, data descriptors,
-//  ZIP64, CP437/UTF-8 names, CRC checks.
-//
-//  The path-safety part has no dependency (and is unit-tested); the extraction
-//  part compiles only when ZIPFoundation is linked.
-//
-//  Typical use with a SwiftUI importer:
-//
-//    .fileImporter(isPresented: $importing, allowedContentTypes: [.zip, .folder]) { result in
-//        guard let picked = try? result.get(), picked.startAccessingSecurityScopedResource() else { return }
-//        defer { picked.stopAccessingSecurityScopedResource() }
-//        Task.detached {
-//            let folder = picked.hasDirectoryPath
-//                ? try ThemeArchive.copyFolder(picked)      // copy while access is granted
-//                : try ThemeArchive.extract(picked)
-//            let pack  = try ThemePackParser.parse(directory: folder)
-//            let match = ThemeMatcher.match(installed: installedIDs, pack: pack)
-//            for item in match.covered {
-//                let png = try? ThemeIconRenderer.renderPNG(candidates: item.candidates)
-//                …
-//            }
-//        }
-//    }
+//  Unpacks an imported theme .zip into a temporary folder for ThemePackParser.
+//  Extraction uses ZIPFoundation; the path-safety checks have no dependency.
 //
 
 import Foundation
@@ -89,26 +63,12 @@ public enum ThemeArchive {
         return lower.hasSuffix(".png") || last == "Info.plist"
     }
 
-    /// Copies a picked folder into the imports area (security-scoped URLs
-    /// stop being readable once access is released).
-    public static func copyFolder(_ folder: URL, into parent: URL? = nil) throws -> URL {
-        let fm = FileManager.default
-        let base = try parent ?? importsFolder()
-        try fm.createDirectory(at: base, withIntermediateDirectories: true)
-        let dest = base.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            .appendingPathComponent(folder.lastPathComponent, isDirectory: true)
-        try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try fm.copyItem(at: folder, to: dest)
-        return dest
-    }
-
     // MARK: Extraction (needs ZIPFoundation)
 
     #if canImport(ZIPFoundation)
-    /// Unzips `zipURL` into a fresh folder and returns it (pass it to
-    /// `ThemePackParser.parse(directory:)`). Only PNGs and Info.plist are
-    /// written; symlinks are skipped; any unsafe path aborts the whole import.
-    /// The folder is removed again if extraction fails.
+    /// Unzips `zipURL` into a fresh folder and returns it, for
+    /// `ThemePackParser.parse(directory:)`. Only PNGs and Info.plist are written;
+    /// unsafe or unwanted entries are skipped. The folder is removed if it throws.
     public static func extract(_ zipURL: URL, into parent: URL? = nil) throws -> URL {
         let fm = FileManager.default
         let base = try parent ?? importsFolder()
@@ -126,16 +86,14 @@ public enum ThemeArchive {
                 count += 1
                 guard count <= maxEntries else { throw ThemeArchiveError.tooManyEntries }
 
-                // Only PNGs and Info.plist are extracted. Skip everything else first
-                // (directories, macOS metadata, odd entries) so a stray entry never
-                // aborts an otherwise-valid import.
+                // Keep only PNGs and Info.plist; skip anything else before the path
+                // check so one odd entry can't fail the whole import.
                 guard entry.type == .file, isWanted(entry.path) else { continue }
 
-                // Never write an entry whose path escapes the destination ("zip slip");
-                // skip it rather than failing the whole import.
+                // Skip, don't abort, on a path that escapes the destination (zip slip).
                 guard let target = safeDestination(for: entry.path, in: dest) else { continue }
 
-                // Declared sizes can lie; this still stops naive zip bombs early.
+                // Declared sizes can lie, but they still stop a naive zip bomb early.
                 let size = Int64(entry.uncompressedSize)
                 total += size
                 guard size <= maxEntryBytes, total <= maxTotalBytes else { throw ThemeArchiveError.tooLarge }

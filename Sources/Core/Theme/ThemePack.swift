@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 //  ThemePack.swift
-//  Parses an imported icon-theme folder (already unzipped) into
-//  app bundle identifier → icon image variants (best first).
+//  Parses an unzipped icon-theme folder into bundle identifier → icon variants
+//  (best first). Folder names are matched case-insensitively, at any depth:
 //
-//  Supported layouts (case-insensitive folder names, any nesting depth):
 //    <root>/IconBundles/<bundleID>[-large][@2x|@3x][~iphone|~ipad].png
-//    <root>/Bundles/<bundleID>[…].png                       (flat, same naming)
-//    <root>/Bundles/<bundleID>/[App]Icon[…].png             (WinterBoard style)
-//  <root> is the folder that contains IconBundles/ or Bundles/. One import may
-//  hold several themes (A.theme/, B.theme/): see `parseAll`.
+//    <root>/Bundles/<bundleID>[…].png              (flat, same naming)
+//    <root>/Bundles/<bundleID>/[App]Icon[…].png    (WinterBoard style)
+//    <folder>/<bundleID>[…].png                    (Felicity and similar packs)
 //
-//  Ignored: __MACOSX/, hidden and AppleDouble files ("._x.png"), symlinks,
-//  files outside the icon folders, non-PNG files.
-//
-//  Foundation + ImageIO only (no UIKit): runs off the main thread and in
-//  macOS unit tests.
+//  __MACOSX/, hidden and AppleDouble files, symlinks and non-PNGs are ignored.
+//  An import may hold several themes; parse() returns the one with the most icons.
+//  Foundation + ImageIO only, so it runs off the main thread.
 //
 
 import Foundation
@@ -49,7 +45,7 @@ public struct ThemePack {
     /// Unreadable (corrupt) files are kept last, as a final fallback.
     public let variants: [String: [ThemeIconVariant]]
 
-    /// bundle identifier → best file. Same shape as v1's `icons`.
+    /// bundle identifier → best file.
     public var icons: [String: URL] { variants.compactMapValues { $0.first?.url } }
     public var bundleIDs: [String] { variants.keys.sorted() }
     public var count: Int { variants.count }
@@ -159,11 +155,9 @@ public enum ThemePackParser {
                     ParsedName(bundleID: folderID, scale: p.scale, isLarge: p.isLarge, isPad: p.isPad))
         }
 
-        // Generic layout: <folder>/<bundleID>[-large][@Nx].png — used by Felicity and
-        // many packs that have no IconBundles/ folder. The icons sit directly in a
-        // named variant folder. Require a dotted bundle id so ordinary images
-        // (icon.png, background.png, preview.png) aren't taken for app icons. The
-        // folder holding the PNGs is the theme root, so each variant is its own pack.
+        // Packs with no IconBundles/ folder (Felicity and the like) put the icons
+        // straight in a named folder. Require a dotted bundle id so plain images
+        // (background.png, preview.png) aren't mistaken for app icons.
         if let p = parseName(stem), p.bundleID.contains(".") {
             return (parent, p.bundleID, p)
         }
@@ -256,7 +250,7 @@ public enum ThemePackParser {
         var base = folder.lastPathComponent
         if ["iconbundles", "bundles"].contains(base.lowercased()) { base = folder.deletingLastPathComponent().lastPathComponent }
         let trimmed = (base as NSString).deletingPathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Thème" : trimmed
+        return trimmed.isEmpty ? "Theme" : trimmed
     }
 
     private static func plistName(in dir: URL) -> String? {

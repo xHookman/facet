@@ -194,7 +194,6 @@ final class IconThemeStore {
         collect(dict["buttonBar"])
         collect(dict["iconLists"])
 
-        AppName.resolve(found)
         return found.map { id in
             HomeScreenApp(bundleID: id, displayName: Self.friendlyName(for: id))
         }
@@ -247,30 +246,10 @@ final class IconThemeStore {
         try writeRawFile(iconPath, data: iconPNG)
         log("wrote \(webclipID).webclip/icon.png (\(iconPNG.count)B)")
 
-        // 3. Write Info.plist. ApplicationBundleIdentifier makes SpringBoard launch
-        //    the app directly. Some iOS versions ALSO navigate the fallback URL, which
-        //    pops Safari open on a web address; pointing that URL at the app's own URL
-        //    scheme (e.g. "doctolib://") keeps the fallback inside the app. Apps with no
-        //    registered scheme keep a dummy host.
-        // A WebClip must carry a URL, but we never want it to actually open: the app
-        // is launched by ApplicationBundleIdentifier. Prefer the app's own scheme so
-        // that if iOS also fires the URL it stays in the app; otherwise use an
-        // unhandled custom scheme, so firing it no-ops instead of opening Safari on a
-        // web address. (Under LiveContainer LaunchServices exposes no schemes, so the
-        // custom-scheme branch is the common one there.)
-        let fallbackURL: String
-        if let scheme = FacetAppURLScheme(cleanID)?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !scheme.isEmpty {
-            fallbackURL = "\(scheme)://"
-            log("launch url for \(cleanID): \(fallbackURL)")
-        } else {
-            // The clip hands its URL to the launched app as an opening URL. A web
-            // address bounces to Safari; a bogus scheme makes the app try (and fail)
-            // to interpret it. An empty URL gives the app nothing to act on, so it
-            // just opens normally. The URL key is still present, so the clip is valid.
-            fallbackURL = ""
-            log("launch url for \(cleanID): no URL scheme found, using empty url")
-        }
+        // SpringBoard launches the app from ApplicationBundleIdentifier. A WebClip
+        // still needs a URL, which it hands to the app on launch: a real web address
+        // bounces to Safari and a made-up scheme makes some apps try to parse it, so
+        // we leave it empty — nothing to open, the app just comes to the front.
         let info: [String: Any] = [
             "ApplicationBundleIdentifier": cleanID,
             "Title": cleanTitle,
@@ -279,7 +258,7 @@ final class IconThemeStore {
             "IconIsPrecomposed": true,
             "IconIsScreenShotBased": false,
             "RemovalDisallowed": false,
-            "URL": fallbackURL,
+            "URL": "",
         ]
         guard let infoData = try? PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0) else {
             throw IconThemeError.io("could not encode WebClip Info.plist")
