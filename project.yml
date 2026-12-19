@@ -5,6 +5,11 @@ options:
     iOS: "16.0"
   createIntermediateGroups: true
 
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    from: "0.9.19"
+
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -26,6 +31,7 @@ targets:
     dependencies:
       - target: FacetWidgets
         embed: true
+      - package: ZIPFoundation
     settings:
       base:
         PRODUCT_NAME: Facet
