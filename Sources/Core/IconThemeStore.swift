@@ -252,14 +252,20 @@ final class IconThemeStore {
         //    pops Safari open on a web address; pointing that URL at the app's own URL
         //    scheme (e.g. "doctolib://") keeps the fallback inside the app. Apps with no
         //    registered scheme keep a dummy host.
+        // A WebClip must carry a URL, but we never want it to actually open: the app
+        // is launched by ApplicationBundleIdentifier. Prefer the app's own scheme so
+        // that if iOS also fires the URL it stays in the app; otherwise use an
+        // unhandled custom scheme, so firing it no-ops instead of opening Safari on a
+        // web address. (Under LiveContainer LaunchServices exposes no schemes, so the
+        // custom-scheme branch is the common one there.)
         let fallbackURL: String
         if let scheme = FacetAppURLScheme(cleanID)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !scheme.isEmpty {
             fallbackURL = "\(scheme)://"
             log("launch url for \(cleanID): \(fallbackURL)")
         } else {
-            fallbackURL = "https://facet.local"
-            log("launch url for \(cleanID): no URL scheme found, using web fallback")
+            fallbackURL = "facet-launch://open"
+            log("launch url for \(cleanID): no URL scheme found, using no-op scheme")
         }
         let info: [String: Any] = [
             "ApplicationBundleIdentifier": cleanID,
