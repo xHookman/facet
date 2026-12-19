@@ -51,7 +51,19 @@ static UIImage *facet_raw_icon(NSString *bundleID) {
             }
         }
     }
-    return [UIImage _applicationIconImageForBundleIdentifier:bundleID format:2 scale:scale];
+    // Request the light variant: in Dark Mode the API otherwise returns the dark /
+    // tinted icon (iOS 18+), which is dim and desaturated and throws off colour analysis.
+    __block UIImage *img = nil;
+    void (^fetch)(void) = ^{
+        img = [UIImage _applicationIconImageForBundleIdentifier:bundleID format:2 scale:scale];
+    };
+    if (@available(iOS 17.0, *)) {
+        UITraitCollection *light = [UITraitCollection traitCollectionWithUserInterfaceStyle:UIUserInterfaceStyleLight];
+        [light performAsCurrentTraitCollection:fetch];
+    } else {
+        fetch();
+    }
+    return img;
 }
 
 // LaunchServices keeps a rendered copy of every icon for SpringBoard.
