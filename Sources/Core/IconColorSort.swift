@@ -126,9 +126,10 @@ enum IconColorIndex {
         lock.unlock()
         guard !todo.isEmpty else { return }
 
-        // 0) A custom icon the user has applied wins, so the colour matches the icon
-        //    actually on the Home Screen rather than the App Store artwork.
-        let themed = Dictionary(IconThemeStore.shared.loadRecords().map { ($0.bundleID, $0) },
+        // 0) A themed app shows its WebClip on the Home Screen, so the id being sorted
+        //    is the WebClip's, not the app's. Colour it from the WebClip's own icon so
+        //    the sort matches what's on screen rather than the App Store artwork.
+        let themed = Dictionary(IconThemeStore.shared.loadRecords().map { ($0.webclipID, $0) },
                                 uniquingKeysWith: { first, _ in first })
         var remaining: [String] = []
         for id in todo {
