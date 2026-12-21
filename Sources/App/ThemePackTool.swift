@@ -255,7 +255,6 @@ struct ThemePackTool: View {
                     model.offerRespring = false
                     app.respring()
                 }
-                .keyboardShortcut(.defaultAction)
                 Button(L("Later"), role: .cancel) {
                     model.alertMessage = nil
                     model.offerRespring = false
