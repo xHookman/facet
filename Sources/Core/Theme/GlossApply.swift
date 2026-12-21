@@ -20,13 +20,13 @@ enum AppArtwork {
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let results = json["results"] as? [[String: Any]] else { continue }
             for r in results {
+                // Use the artwork URL as iTunes gives it (512 px is plenty for a
+                // 180 px icon). Rewriting it to a 1024 png 404s for apps whose master
+                // is a different size or a jpg, which dropped those icons.
                 guard let bid = r["bundleId"] as? String,
-                      var art = (r["artworkUrl512"] as? String) ?? (r["artworkUrl100"] as? String) else { continue }
-                // Apple's CDN serves any size: ask for the 1024 px master.
-                if let range = art.range(of: #"/\d+x\d+bb\.(png|jpg)$"#, options: .regularExpression) {
-                    art.replaceSubrange(range, with: "/1024x1024bb.png")
-                }
-                urls[bid] = URL(string: art)
+                      let art = (r["artworkUrl512"] as? String) ?? (r["artworkUrl100"] as? String),
+                      let url = URL(string: art) else { continue }
+                urls[bid] = url
             }
         }
 
