@@ -58,16 +58,23 @@ enum AppArtwork {
     }
 
     private static func get(_ url: URL) -> Data? {
-        var result: Data?
-        let done = DispatchSemaphore(value: 0)
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 15
-        URLSession.shared.dataTask(with: request) { data, response, _ in
-            if (response as? HTTPURLResponse)?.statusCode == 200 { result = data }
-            done.signal()
-        }.resume()
-        _ = done.wait(timeout: .now() + 20)
-        return result
+        // Retry transient failures: a single dropped request used to lose a whole
+        // 20-app lookup chunk, leaving those apps (often a full Home Screen page)
+        // un-themed.
+        for attempt in 0..<3 {
+            if attempt > 0 { Thread.sleep(forTimeInterval: 0.6 * Double(attempt)) }
+            var result: Data?
+            let done = DispatchSemaphore(value: 0)
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 15
+            URLSession.shared.dataTask(with: request) { data, response, _ in
+                if (response as? HTTPURLResponse)?.statusCode == 200 { result = data }
+                done.signal()
+            }.resume()
+            _ = done.wait(timeout: .now() + 20)
+            if let result { return result }
+        }
+        return nil
     }
 }
 

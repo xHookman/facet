@@ -559,7 +559,12 @@ final class IconThemeStore {
             "com.apple.Health": "Health · 健康",
             "com.apple.facetime": "FaceTime",
         ]
-        if let name = known[bundleID] { return name }
+        if let name = known[bundleID] {
+            // The curated entries are bilingual ("Photos · 照片"); keep the Latin part
+            // so labels aren't a mix of scripts.
+            return name.components(separatedBy: " · ").first?
+                .trimmingCharacters(in: .whitespaces) ?? name
+        }
         // Everything outside the curated table: App Store name (when resolved),
         // Apple's built-in apps, then a readable bundle-id fallback.
         return AppName.name(for: bundleID)
