@@ -366,7 +366,6 @@ enum Hotd0g {
             }
             var needsClose = true
             defer { if needsClose { close(fd) } }
-            setNoProtection(fd, (path as NSString).lastPathComponent)
             try writeDescriptor(fd, data)
             needsClose = false
             guard close(fd) == 0 else {
@@ -388,69 +387,23 @@ enum Hotd0g {
         }
     }
 
-    /// Open with O_CREAT. fcntl can't move an existing file off its protection class on
-    /// this FileProvider-brokered path (it returns success but the class stays C), so new
-    /// files are created directly in class D instead. Falls back to a plain open if the
-    /// dprotected call isn't available. The WebClip extension builds Hotd0g too but
-    /// doesn't link the shim, so it keeps the plain open.
-    private static func openCreate(_ path: String) -> Int32 {
-        var fd: Int32 = -1
-        #if WIDGET_EXTENSION
-        repeat { fd = open(path, O_CREAT | O_WRONLY, 0o644) } while fd < 0 && errno == EINTR
-        #else
-        repeat { fd = facet_open_dprotected(path, O_CREAT | O_WRONLY, protectionClassNone, 0o644) } while fd < 0 && errno == EINTR
-        if fd < 0, errno != EACCES, errno != EPERM {
-            repeat { fd = open(path, O_CREAT | O_WRONLY, 0o644) } while fd < 0 && errno == EINTR
-        }
-        #endif
-        return fd
-    }
-
     private static func openWriteCreate(_ path: String, _ data: Data, regrantDir dir: String) throws {
-        var fd = openCreate(path)
+        var fd: Int32 = -1
+        repeat { fd = open(path, O_CREAT | O_WRONLY, 0o644) } while fd < 0 && errno == EINTR
         if fd < 0, errno == EACCES || errno == EPERM {
             try grant(dir)
-            fd = openCreate(path)
+            repeat { fd = open(path, O_CREAT | O_WRONLY, 0o644) } while fd < 0 && errno == EINTR
         }
         guard fd >= 0 else {
             throw Hotd0gError.io(String(cString: strerror(errno)) + " (open)")
         }
         var needsClose = true
         defer { if needsClose { close(fd) } }
-        setNoProtection(fd, (path as NSString).lastPathComponent)
         try writeDescriptor(fd, data)
         needsClose = false
         guard close(fd) == 0 else {
             throw Hotd0gError.io(String(cString: strerror(errno)) + " (close)")
         }
-    }
-
-    private static let fSetProtectionClass: Int32 = 64
-    private static let fGetProtectionClass: Int32 = 63
-    private static let protectionClassNone: Int32 = 4  // PROTECTION_CLASS_D
-
-    /// Drop a file or directory's data protection to class D (none) so it stays readable
-    /// at a cold boot, before the first unlock. Without it SpringBoard can't read a
-    /// WebClip's icon — or traverse its directory — when it builds the Home Screen, so it
-    /// shows grey placeholders until a respring. Reads the class back and logs on
-    /// mismatch, since this can only be checked on-device. Best-effort: the device is
-    /// unlocked while applying, so the change is allowed.
-    private static func setNoProtection(_ fd: Int32, _ label: String) {
-        let set = fcntl(fd, fSetProtectionClass, protectionClassNone)
-        let got = fcntl(fd, fGetProtectionClass)
-        if set != 0 || got != protectionClassNone {
-            FacetLog.shared.append("[protection] \(label): set=\(set) errno=\(errno) class=\(got) (want \(protectionClassNone))")
-        }
-    }
-
-    /// A directory in class C can't be traversed before first unlock, so its files are
-    /// unreachable at a cold boot even when they're class D themselves. Drop the class on
-    /// the directory too.
-    private static func setDirNoProtection(_ path: String, _ label: String) {
-        let fd = open(path, O_RDONLY | O_DIRECTORY)
-        guard fd >= 0 else { return }
-        defer { close(fd) }
-        setNoProtection(fd, label)
     }
 
     /// Transactional write with byte-for-byte readback verification and automatic
@@ -520,7 +473,6 @@ enum Hotd0g {
                 }
             }
         }
-        setDirNoProtection(norm, "dir \((norm as NSString).lastPathComponent)")
     }
 
     static func fileExists(_ path: String) -> Bool {

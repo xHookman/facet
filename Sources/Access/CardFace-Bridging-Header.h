@@ -2,4 +2,3 @@
 #import "Hotd0gShim.h"
 #import "CCBitmapWriter.h"
 #import "IconImage.h"
-#import "FacetDataProtection.h"

@@ -228,6 +228,11 @@ struct ThemePackTool: View {
                     Text(L("After a refresh, iOS puts the original apps back on new pages at the end of the Home Screen. To hide them, press and hold an empty spot, tap the row of page dots, and uncheck those pages — the apps stay in the App Library and in Search."))
                 }
             }
+
+            Section {
+            } footer: {
+                Label(L("After you restart your device, themed icons may look grey. Refresh SpringBoard once and they'll come back to normal."), systemImage: "info.circle")
+            }
         }
         .navigationTitle(L("Icon Packs & Glossy"))
         .navigationBarTitleDisplayMode(.inline)
