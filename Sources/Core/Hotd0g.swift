@@ -366,7 +366,7 @@ enum Hotd0g {
             }
             var needsClose = true
             defer { if needsClose { close(fd) } }
-            setNoProtection(fd)
+            setNoProtection(fd, (path as NSString).lastPathComponent)
             try writeDescriptor(fd, data)
             needsClose = false
             guard close(fd) == 0 else {
@@ -400,7 +400,7 @@ enum Hotd0g {
         }
         var needsClose = true
         defer { if needsClose { close(fd) } }
-        setNoProtection(fd)
+        setNoProtection(fd, (path as NSString).lastPathComponent)
         try writeDescriptor(fd, data)
         needsClose = false
         guard close(fd) == 0 else {
@@ -408,14 +408,32 @@ enum Hotd0g {
         }
     }
 
-    /// Drop a file's data protection to class D (none) so it's readable before the
-    /// first unlock. Without it, SpringBoard can't read IconState.plist or a WebClip's
-    /// icon when it builds the Home Screen at a cold boot, so it falls back to the
-    /// default layout and shows grey icons until a respring. Best-effort: the device
-    /// is unlocked while applying, so the class change is allowed.
-    /// F_SETPROTECTIONCLASS = 64, PROTECTION_CLASS_D = 4.
-    private static func setNoProtection(_ fd: Int32) {
-        _ = fcntl(fd, 64, 4)
+    private static let fSetProtectionClass: Int32 = 64
+    private static let fGetProtectionClass: Int32 = 63
+    private static let protectionClassNone: Int32 = 4  // PROTECTION_CLASS_D
+
+    /// Drop a file or directory's data protection to class D (none) so it stays readable
+    /// at a cold boot, before the first unlock. Without it SpringBoard can't read a
+    /// WebClip's icon — or traverse its directory — when it builds the Home Screen, so it
+    /// shows grey placeholders until a respring. Reads the class back and logs on
+    /// mismatch, since this can only be checked on-device. Best-effort: the device is
+    /// unlocked while applying, so the change is allowed.
+    private static func setNoProtection(_ fd: Int32, _ label: String) {
+        let set = fcntl(fd, fSetProtectionClass, protectionClassNone)
+        let got = fcntl(fd, fGetProtectionClass)
+        if set != 0 || got != protectionClassNone {
+            FacetLog.shared.append("[protection] \(label): set=\(set) errno=\(errno) class=\(got) (want \(protectionClassNone))")
+        }
+    }
+
+    /// A directory in class C can't be traversed before first unlock, so its files are
+    /// unreachable at a cold boot even when they're class D themselves. Drop the class on
+    /// the directory too.
+    private static func setDirNoProtection(_ path: String, _ label: String) {
+        let fd = open(path, O_RDONLY | O_DIRECTORY)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        setNoProtection(fd, label)
     }
 
     /// Transactional write with byte-for-byte readback verification and automatic
@@ -485,6 +503,7 @@ enum Hotd0g {
                 }
             }
         }
+        setDirNoProtection(norm, "dir \((norm as NSString).lastPathComponent)")
     }
 
     static func fileExists(_ path: String) -> Bool {
