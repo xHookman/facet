@@ -8,13 +8,37 @@
 
 import UIKit
 
-enum AppArtwork {
-    /// Official App Store icon for each id that has one, downloaded in parallel.
-    /// Blocks on the network: call off the main thread.
+    private static let cacheDir: URL = {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("FacetArtwork", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+
+    private static func cachePath(_ id: String) -> URL {
+        cacheDir.appendingPathComponent(id).appendingPathExtension("png")
+    }
+
+    /// Official App Store icon for each id that has one. Downloaded icons are cached
+    /// on disk, so a flaky run only misses a few and re-running fills the gaps until
+    /// coverage is complete (iTunes/the CDN rate-limit large bursts). Call off the
+    /// main thread.
     static func fetch(_ ids: [String]) -> [String: UIImage] {
+        var images: [String: UIImage] = [:]
+        var missing: [String] = []
+        for id in ids {
+            if let data = try? Data(contentsOf: cachePath(id)), let image = UIImage(data: data) {
+                images[id] = image
+            } else {
+                missing.append(id)
+            }
+        }
+        guard !missing.isEmpty else { return images }
+
+        // Look up only the uncached apps, in small chunks.
         var urls: [String: URL] = [:]
-        for start in stride(from: 0, to: ids.count, by: 20) {
-            let chunk = ids[start ..< min(start + 20, ids.count)].joined(separator: ",")
+        for start in stride(from: 0, to: missing.count, by: 20) {
+            let chunk = missing[start ..< min(start + 20, missing.count)].joined(separator: ",")
             guard let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(chunk)&country=\(AppStoreRegion.code)"),
                   let data = get(url),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -30,15 +54,16 @@ enum AppArtwork {
             }
         }
 
-        var images: [String: UIImage] = [:]
+        // Download at low concurrency (bursts get rate-limited), caching each success.
         let lock = NSLock()
         let group = DispatchGroup()
-        let slots = DispatchSemaphore(value: 6)
+        let slots = DispatchSemaphore(value: 3)
         for (id, url) in urls {
             slots.wait()
             group.enter()
             DispatchQueue.global(qos: .userInitiated).async {
                 if let data = get(url), let image = UIImage(data: data) {
+                    try? data.write(to: cachePath(id))
                     lock.lock(); images[id] = image; lock.unlock()
                 }
                 slots.signal()
