@@ -107,7 +107,7 @@ final class ThemePackModel: ObservableObject {
         offerRespring = outcome.applied > 0
         var message = "\(outcome.applied) " + L("icon(s) applied.")
         if !outcome.failed.isEmpty { message += " \(outcome.failed.count) " + L("skipped.") }
-        message += " " + L("Refresh SpringBoard to see them.")
+        message += " " + L("Refresh SpringBoard now — do it before rebooting, or the layout can reset.")
         alertMessage = message
     }
 
@@ -131,7 +131,7 @@ final class ThemePackModel: ObservableObject {
         offerRespring = outcome.applied > 0
         var message = "\(outcome.applied) " + L("icon(s) applied.")
         if !outcome.failed.isEmpty { message += " \(outcome.failed.count) " + L("skipped.") }
-        message += " " + L("Refresh SpringBoard to see them.")
+        message += " " + L("Refresh SpringBoard now — do it before rebooting, or the layout can reset.")
         alertMessage = message
     }
 
@@ -249,6 +249,7 @@ struct ThemePackTool: View {
                     model.offerRespring = false
                     app.respring()
                 }
+                .keyboardShortcut(.defaultAction)
                 Button(L("Later"), role: .cancel) {
                     model.alertMessage = nil
                     model.offerRespring = false
