@@ -79,31 +79,23 @@ enum AppArtwork {
 }
 
 extension IconThemeStore {
-    /// Apply the gloss to each app's real icon. Reuses `apply(…)`, so the layout backup,
-    /// hidden originals and Remove Theme all work as for a theme pack.
-    func applyGlossy(to ids: [String], options: GlossEffect.Options = .init(),
-                     log: (String) -> Void) -> ThemeApplyOutcome {
+    /// Render each app's real icon with the gloss on top, ready for `applyIcons`.
+    /// Icons come from the App Store artwork, or the icon iOS renders for Apple apps.
+    func glossyImports(for ids: [String], options: GlossEffect.Options = .init(),
+                       log: (String) -> Void) -> [(id: String, title: String, png: Data)] {
         AppName.resolve(ids)
         let artwork = AppArtwork.fetch(ids)
         log("App Store icons: \(artwork.count) of \(ids.count)")
 
-        var outcome = ThemeApplyOutcome()
+        var imports: [(id: String, title: String, png: Data)] = []
         for id in ids {
             guard let icon = artwork[id] ?? AppArtwork.deviceIcon(id),
                   let png = GlossEffect.render(icon, options: options) else {
-                outcome.failed.append((id, "no icon"))
                 log("[skip] \(id): no icon found")
                 continue
             }
-            do {
-                _ = try apply(bundleID: id, title: Self.friendlyName(for: id),
-                              iconPNG: png, hideOriginal: true, log: log)
-                outcome.applied += 1
-            } catch {
-                outcome.failed.append((id, error.localizedDescription))
-                log("[skip] \(id): \(error.localizedDescription)")
-            }
+            imports.append((id, Self.friendlyName(for: id), png))
         }
-        return outcome
+        return imports
     }
 }

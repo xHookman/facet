@@ -95,7 +95,9 @@ final class ThemePackModel: ObservableObject {
         let collector = LineCollector(tag: "theme")
         let match = preview.match
         let outcome = await Task.detached(priority: .userInitiated) {
-            IconThemeStore.shared.applyTheme(match, log: { collector.add($0) })
+            let store = IconThemeStore.shared
+            let imports = store.packImports(match, log: { collector.add($0) })
+            return store.applyIcons(imports, hideOriginal: true, log: { collector.add($0) })
         }.value
         busy = false
         log = collector.snapshot
@@ -126,8 +128,9 @@ final class ThemePackModel: ObservableObject {
                 // Real apps have a dotted bundle id; other WebClips don't.
                 if id.contains("."), !ids.contains(id) { ids.append(id) }
             }
-            return store.applyGlossy(to: ids, options: .init(intensity: intensity),
-                                     log: { collector.add($0) })
+            let imports = store.glossyImports(for: ids, options: .init(intensity: intensity),
+                                              log: { collector.add($0) })
+            return store.applyIcons(imports, hideOriginal: true, log: { collector.add($0) })
         }.value
         busy = false
         log = collector.snapshot

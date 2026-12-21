@@ -607,32 +607,21 @@ final class IconThemeModel: ObservableObject {
         busy = true
         log = []
         offerRespring = false
+        busyTitle = L("Applying custom icons…")
         let collector = LineCollector(tag: "icons")
-        var completed = 0
-        for icon in icons {
-            busyTitle = L("Applying custom icon…") + " \(completed + 1)/\(icons.count)"
-            do {
-                _ = try await Task.detached(priority: .userInitiated) {
-                    try IconThemeStore.shared.apply(
-                        bundleID: icon.id, title: icon.title, iconPNG: icon.png,
-                        hideOriginal: hideOriginal, log: { collector.add($0) }
-                    )
-                }.value
-                completed += 1
-            } catch {
-                let message = L("Failed: ") + icon.id + " · " + error.localizedDescription
-                collector.add(message)
-                alertMessage = "\(completed)/\(icons.count) · " + message
-                break
-            }
-        }
+        let items = icons.map { (id: $0.id, title: $0.title, png: $0.png) }
+        let outcome = await Task.detached(priority: .userInitiated) {
+            IconThemeStore.shared.applyIcons(items, hideOriginal: hideOriginal,
+                                             log: { collector.add($0) })
+        }.value
         await refreshApps()
         busy = false
         log = collector.snapshot
-        if completed == icons.count {
-            offerRespring = true
-            alertMessage = L("Custom icon applied. Refresh SpringBoard to see it on your Home Screen.")
-        }
+        offerRespring = outcome.applied > 0
+        var message = "\(outcome.applied) " + L("icon(s) applied.")
+        if !outcome.failed.isEmpty { message += " \(outcome.failed.count) " + L("skipped.") }
+        message += " " + L("Refresh SpringBoard to see them.")
+        alertMessage = message
     }
 
     func restore(_ record: ThemedIconRecord) async {

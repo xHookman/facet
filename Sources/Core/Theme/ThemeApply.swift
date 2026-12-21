@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 //  ThemeApply.swift
-//  Applies a whole icon-theme pack on top of the per-app custom-icon mechanism in
-//  IconThemeStore: for every installed app the theme covers, render its icon and
-//  create a WebClip that hides the original. restoreAll() removes the whole set and
-//  brings the original layout back.
+//  The shared batch-apply core on top of IconThemeStore's per-app custom-icon
+//  mechanism, plus the renderer that turns a matched theme pack into icons for it.
+//  The glossy flow and the loose-PNG batch go through the same `applyIcons`.
 //
 
 import Foundation
@@ -16,27 +15,38 @@ extension IconThemeStore {
         var failed: [(bundleID: String, reason: String)] = []
     }
 
-    /// Apply every covered app from a matched theme. This reuses `apply(_:)`, so the
-    /// one-time IconState backup and the per-icon validation already apply; a failure
-    /// part-way through is recoverable with `restoreAll()`.
-    func applyTheme(_ match: ThemeMatch, iconSide: Int = 180,
-                    log: (String) -> Void) -> ThemeApplyOutcome {
+    /// Apply a batch of pre-rendered icons, skipping any that fail instead of stopping.
+    /// Reuses `apply(_:)`, so the one-time IconState backup and per-icon validation
+    /// apply, and the whole set is recoverable with `restoreAll()`.
+    func applyIcons(_ icons: [(id: String, title: String, png: Data)],
+                    hideOriginal: Bool, log: (String) -> Void) -> ThemeApplyOutcome {
         var outcome = ThemeApplyOutcome()
-        let options = ThemeIconRenderer.Options(side: iconSide)
-        // Fetch real app names once, up front, so every label is correct.
-        AppName.resolve(match.covered.map(\.bundleID))
-        for covered in match.covered {
+        for icon in icons {
             do {
-                let png = try ThemeIconRenderer.renderPNG(candidates: covered.candidates, options: options)
-                _ = try apply(bundleID: covered.bundleID,
-                              title: Self.friendlyName(for: covered.bundleID),
-                              iconPNG: png, hideOriginal: true, log: log)
+                _ = try apply(bundleID: icon.id, title: icon.title,
+                              iconPNG: icon.png, hideOriginal: hideOriginal, log: log)
                 outcome.applied += 1
             } catch {
-                outcome.failed.append((covered.bundleID, error.localizedDescription))
-                log("[skip] \(covered.bundleID): \(error.localizedDescription)")
+                outcome.failed.append((icon.id, error.localizedDescription))
+                log("[skip] \(icon.id): \(error.localizedDescription)")
             }
         }
         return outcome
+    }
+
+    /// Render the icons a matched theme pack covers, ready for `applyIcons`.
+    func packImports(_ match: ThemeMatch, iconSide: Int = 180,
+                     log: (String) -> Void) -> [(id: String, title: String, png: Data)] {
+        AppName.resolve(match.covered.map(\.bundleID))
+        let options = ThemeIconRenderer.Options(side: iconSide)
+        var imports: [(id: String, title: String, png: Data)] = []
+        for covered in match.covered {
+            guard let png = try? ThemeIconRenderer.renderPNG(candidates: covered.candidates, options: options) else {
+                log("[skip] \(covered.bundleID): could not render icon")
+                continue
+            }
+            imports.append((covered.bundleID, Self.friendlyName(for: covered.bundleID), png))
+        }
+        return imports
     }
 }
