@@ -161,7 +161,7 @@ enum IconColorIndex {
             let chunk = Array(needNet[i ..< min(i + 20, needNet.count)])
             i += 20
             let joined = chunk.joined(separator: ",")
-            guard let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(joined)&country=FR"),
+            guard let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(joined)&country=\(AppStoreRegion.code)"),
                   let data = syncData(url),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let results = json["results"] as? [[String: Any]] else { continue }

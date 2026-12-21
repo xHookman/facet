@@ -10,6 +10,15 @@
 
 import Foundation
 
+enum AppStoreRegion {
+    /// Two-letter App Store country for lookups: the device's region, so names and
+    /// artwork match the store the user's apps came from. Falls back to US.
+    static var code: String {
+        let region = Locale.current.region?.identifier ?? "US"
+        return region.count == 2 ? region.lowercased() : "us"
+    }
+}
+
 enum AppName {
     private static var cache: [String: String] = [:]
     private static let lock = NSLock()
@@ -72,7 +81,7 @@ enum AppName {
             let chunk = Array(todo[i ..< min(i + 20, todo.count)])
             i += 20
             let joined = chunk.joined(separator: ",")
-            guard let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(joined)&country=FR"),
+            guard let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(joined)&country=\(AppStoreRegion.code)"),
                   let data = syncData(url),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let results = json["results"] as? [[String: Any]] else { continue }

@@ -15,7 +15,7 @@ enum AppArtwork {
         var urls: [String: URL] = [:]
         for start in stride(from: 0, to: ids.count, by: 20) {
             let chunk = ids[start ..< min(start + 20, ids.count)].joined(separator: ",")
-            guard let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(chunk)&country=FR"),
+            guard let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(chunk)&country=\(AppStoreRegion.code)"),
                   let data = get(url),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let results = json["results"] as? [[String: Any]] else { continue }
