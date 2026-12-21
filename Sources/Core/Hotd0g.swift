@@ -399,6 +399,11 @@ enum Hotd0g {
         }
         var needsClose = true
         defer { if needsClose { close(fd) } }
+        // Drop data protection (class D / none) so the file is readable before first
+        // unlock. Without it, WebClip icons aren't readable when SpringBoard builds its
+        // icon cache at a cold boot, so themed icons show grey until a respring.
+        // Best-effort: F_SETPROTECTIONCLASS = 64, PROTECTION_CLASS_D = 4.
+        _ = fcntl(fd, 64, 4)
         try writeDescriptor(fd, data)
         needsClose = false
         guard close(fd) == 0 else {
