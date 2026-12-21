@@ -303,6 +303,14 @@ final class IconThemeStore {
         try writeRawFile(infoPath, data: infoData)
         log("wrote \(webclipID).webclip/Info.plist → \(cleanID)")
 
+        // Make the clip readable before first unlock. The files are created with the
+        // default "protected until first unlock" class, so at a cold boot SpringBoard
+        // builds its icon cache before it can read icon.png and shows a grey
+        // placeholder until a respring. Safari's own clips use no protection.
+        setProtectionNone(clipDir)
+        setProtectionNone(iconPath)
+        setProtectionNone(infoPath)
+
         let previous = existingIndex.map { records[$0] }
         var record = ThemedIconRecord(
             id: previous?.id ?? UUID(),
@@ -508,6 +516,12 @@ final class IconThemeStore {
         if mkdir(path, 0o755) != 0, errno != EEXIST {
             throw IconThemeError.io("mkdir \(path): \(String(cString: strerror(errno)))")
         }
+    }
+
+    /// Best-effort: drop data protection so the file is readable before first unlock.
+    /// If the sandbox refuses, the icon just stays grey until a respring (as before).
+    private func setProtectionNone(_ path: String) {
+        try? fm.setAttributes([.protectionKey: FileProtectionType.none], ofItemAtPath: path)
     }
 
     private func writeRawFile(_ path: String, data: Data) throws {
