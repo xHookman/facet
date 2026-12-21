@@ -354,14 +354,21 @@ final class IconThemeStore {
             throw CocoaError(.fileReadNoSuchFile)
         }
         let desired = try Hotd0g.readOptional(desiredIconStateBackupURL.path)
-        _ = try StoredFile.dictionary(primary, at: iconStateBackupURL)
-        if let desired {
-            _ = try StoredFile.dictionary(desired, at: desiredIconStateBackupURL)
+        // The snapshot can predate a clean state (e.g. taken after an earlier restore
+        // left hidden apps in `ignored`). Un-hide every app we hid, or restoring would
+        // leave them in the App Library with their WebClips gone.
+        let hidden = Set(records.map(\.bundleID))
+        func unhidden(_ data: Data, at url: URL) throws -> Data {
+            var layout = try StoredFile.dictionary(data, at: url)
+            for id in hidden { setIgnored(&layout, id: id, present: false) }
+            return try PropertyListSerialization.data(fromPropertyList: layout, format: .binary, options: 0)
         }
-        try writeRawFile(iconStatePath, data: primary)
+        let primaryOut = try unhidden(primary, at: iconStateBackupURL)
+        let desiredOut = try desired.map { try unhidden($0, at: desiredIconStateBackupURL) }
+        try writeRawFile(iconStatePath, data: primaryOut)
         log("restored original IconState.plist")
-        if let desired {
-            try writeRawFile(desiredIconStatePath, data: desired)
+        if let desiredOut {
+            try writeRawFile(desiredIconStatePath, data: desiredOut)
             log("restored original DesiredIconState.plist")
         }
 
