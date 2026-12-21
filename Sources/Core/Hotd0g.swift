@@ -388,12 +388,29 @@ enum Hotd0g {
         }
     }
 
-    private static func openWriteCreate(_ path: String, _ data: Data, regrantDir dir: String) throws {
+    /// Open with O_CREAT. fcntl can't move an existing file off its protection class on
+    /// this FileProvider-brokered path (it returns success but the class stays C), so new
+    /// files are created directly in class D instead. Falls back to a plain open if the
+    /// dprotected call isn't available. The WebClip extension builds Hotd0g too but
+    /// doesn't link the shim, so it keeps the plain open.
+    private static func openCreate(_ path: String) -> Int32 {
         var fd: Int32 = -1
+        #if WIDGET_EXTENSION
         repeat { fd = open(path, O_CREAT | O_WRONLY, 0o644) } while fd < 0 && errno == EINTR
+        #else
+        repeat { fd = facet_open_dprotected(path, O_CREAT | O_WRONLY, protectionClassNone, 0o644) } while fd < 0 && errno == EINTR
+        if fd < 0, errno != EACCES, errno != EPERM {
+            repeat { fd = open(path, O_CREAT | O_WRONLY, 0o644) } while fd < 0 && errno == EINTR
+        }
+        #endif
+        return fd
+    }
+
+    private static func openWriteCreate(_ path: String, _ data: Data, regrantDir dir: String) throws {
+        var fd = openCreate(path)
         if fd < 0, errno == EACCES || errno == EPERM {
             try grant(dir)
-            repeat { fd = open(path, O_CREAT | O_WRONLY, 0o644) } while fd < 0 && errno == EINTR
+            fd = openCreate(path)
         }
         guard fd >= 0 else {
             throw Hotd0gError.io(String(cString: strerror(errno)) + " (open)")
