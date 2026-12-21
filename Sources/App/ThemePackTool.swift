@@ -230,8 +230,9 @@ struct ThemePackTool: View {
             }
 
             Section {
-            } footer: {
                 Label(L("After you restart your device, themed icons may look grey. Refresh SpringBoard once and they'll come back to normal."), systemImage: "info.circle")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
             }
         }
         .navigationTitle(L("Icon Packs & Glossy"))
