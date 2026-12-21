@@ -233,7 +233,7 @@ struct ThemePackTool: View {
                 }
             }
         }
-        .navigationTitle(L("Icon Themes"))
+        .navigationTitle(L("Icon Packs & Glossy"))
         .navigationBarTitleDisplayMode(.inline)
         .task { model.refresh() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.zip]) { result in

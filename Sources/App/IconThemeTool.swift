@@ -11,7 +11,6 @@ import UIKit
 struct IconThemeTool: View {
     @EnvironmentObject private var model: IconThemeModel
     @EnvironmentObject private var app: AppModel
-    @State private var showBatch = false
     @State private var showEditor = false
     @State private var confirmRestoreAll = false
     @State private var restoreLayout = false
@@ -25,10 +24,10 @@ struct IconThemeTool: View {
                     Label(L("Add Custom Icon"), systemImage: "plus.app")
                 }
                 .disabled(model.busy)
-                Button {
-                    showBatch = true
+                NavigationLink {
+                    ThemePackTool()
                 } label: {
-                    Label(L("Import icon theme"), systemImage: "square.grid.2x2")
+                    Label(L("Icon Packs & Glossy"), systemImage: "paintpalette")
                 }
                 .disabled(model.busy)
             }
@@ -89,11 +88,6 @@ struct IconThemeTool: View {
                 Task { await model.apply(bundleID: bundleID, title: title, iconPNG: png, hideOriginal: hideOriginal) }
             }
         }
-        .background(
-            Color.clear.sheet(isPresented: $showBatch) {
-                IconBatchView()
-            }
-        )
         .overlay { if model.busy { BusyOverlay(title: model.busyTitle, log: model.log) } }
         .animation(.easeInOut(duration: 0.18), value: model.busy)
         .alert(Brand.name, isPresented: Binding(
