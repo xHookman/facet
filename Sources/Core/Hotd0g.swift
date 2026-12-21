@@ -366,6 +366,7 @@ enum Hotd0g {
             }
             var needsClose = true
             defer { if needsClose { close(fd) } }
+            setNoProtection(fd)
             try writeDescriptor(fd, data)
             needsClose = false
             guard close(fd) == 0 else {
@@ -399,16 +400,22 @@ enum Hotd0g {
         }
         var needsClose = true
         defer { if needsClose { close(fd) } }
-        // Drop data protection (class D / none) so the file is readable before first
-        // unlock. Without it, WebClip icons aren't readable when SpringBoard builds its
-        // icon cache at a cold boot, so themed icons show grey until a respring.
-        // Best-effort: F_SETPROTECTIONCLASS = 64, PROTECTION_CLASS_D = 4.
-        _ = fcntl(fd, 64, 4)
+        setNoProtection(fd)
         try writeDescriptor(fd, data)
         needsClose = false
         guard close(fd) == 0 else {
             throw Hotd0gError.io(String(cString: strerror(errno)) + " (close)")
         }
+    }
+
+    /// Drop a file's data protection to class D (none) so it's readable before the
+    /// first unlock. Without it, SpringBoard can't read IconState.plist or a WebClip's
+    /// icon when it builds the Home Screen at a cold boot, so it falls back to the
+    /// default layout and shows grey icons until a respring. Best-effort: the device
+    /// is unlocked while applying, so the class change is allowed.
+    /// F_SETPROTECTIONCLASS = 64, PROTECTION_CLASS_D = 4.
+    private static func setNoProtection(_ fd: Int32) {
+        _ = fcntl(fd, 64, 4)
     }
 
     /// Transactional write with byte-for-byte readback verification and automatic
