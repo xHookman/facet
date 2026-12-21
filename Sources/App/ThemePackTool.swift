@@ -49,7 +49,7 @@ final class ThemePackModel: ObservableObject {
                 defer { try? FileManager.default.removeItem(at: tmp) }
                 let dir = try ThemeArchive.extract(tmp)
                 let pack = try ThemePackParser.parse(directory: dir)
-                let installed = (try? IconThemeStore.shared.scanHomeScreenApps())?.map(\.bundleID) ?? []
+                let installed = IconThemeStore.shared.homeScreenBundleIDs()
                 let match = ThemeMatcher.match(installed: installed, pack: pack)
                 return .success(Preview(name: pack.name, match: match, installedCount: installed.count))
             } catch {
@@ -119,15 +119,8 @@ final class ThemePackModel: ObservableObject {
         let collector = LineCollector(tag: "gloss")
         let outcome = await Task.detached(priority: .userInitiated) {
             let store = IconThemeStore.shared
-            // Already-themed apps show their WebClip on the Home Screen: map back to the app.
-            let appForClip = Dictionary(store.loadRecords().map { ($0.webclipID, $0.bundleID) },
-                                        uniquingKeysWith: { first, _ in first })
-            var ids: [String] = []
-            for app in (try? store.scanHomeScreenApps()) ?? [] {
-                let id = appForClip[app.bundleID] ?? app.bundleID
-                // Real apps have a dotted bundle id; other WebClips don't.
-                if id.contains("."), !ids.contains(id) { ids.append(id) }
-            }
+            // Every real app (already-themed ones mapped back from their WebClip).
+            let ids = store.homeScreenBundleIDs().filter { $0.contains(".") }
             let imports = store.glossyImports(for: ids, options: .init(intensity: intensity),
                                               log: { collector.add($0) })
             return store.applyIcons(imports, hideOriginal: true, log: { collector.add($0) })

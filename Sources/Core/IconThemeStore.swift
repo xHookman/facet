@@ -201,6 +201,15 @@ final class IconThemeStore {
         }
     }
 
+    /// Every app we can theme: the real bundle ids still on a page, plus the ones
+    /// already themed (whose slots now hold a WebClip, so the scan can't see them).
+    /// Without the second set, re-theming can't find apps that are already themed.
+    func homeScreenBundleIDs() -> [String] {
+        var ids = Set((try? scanHomeScreenApps())?.map(\.bundleID) ?? [])
+        for record in loadRecords() { ids.insert(record.bundleID) }
+        return Array(ids)
+    }
+
     // MARK: - Apply Custom Icon
 
     func apply(bundleID: String, title: String, iconPNG: Data, hideOriginal: Bool,
