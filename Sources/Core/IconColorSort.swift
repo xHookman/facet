@@ -154,39 +154,17 @@ enum IconColorIndex {
         }
         guard !needNet.isEmpty else { return }
 
-        // 2) Batch App Store lookups (≤20 bundle ids per request) → artwork URL.
-        var artwork: [String: URL] = [:]
-        var i = 0
-        while i < needNet.count {
-            let chunk = Array(needNet[i ..< min(i + 20, needNet.count)])
-            i += 20
-            let joined = chunk.joined(separator: ",")
-            guard let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(joined)&country=\(AppStoreRegion.code)"),
-                  let data = syncData(url),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let results = json["results"] as? [[String: Any]] else { continue }
-            for r in results {
-                guard let bid = r["bundleId"] as? String else { continue }
-                let s = (r["artworkUrl100"] as? String) ?? (r["artworkUrl60"] as? String)
-                if let s, let u = URL(string: s) { artwork[bid] = u }
-            }
-        }
-
-        // 3) Download the artworks in parallel and analyse them.
-        let q = DispatchQueue(label: "iconcolor", attributes: .concurrent)
-        let group = DispatchGroup()
-        let sem = DispatchSemaphore(value: 6)
+        // 2) App Store artwork for the rest, via the shared disk-cached fetcher. Icons
+        //    are reused across runs, so a rate-limited run only misses a few and a
+        //    re-run fills them in — the colour order stops shuffling run to run.
+        let artwork = AppArtwork.fetch(needNet)
         for id in needNet {
-            guard let u = artwork[id] else { store(id, nil, "none"); continue }
-            sem.wait(); group.enter()
-            q.async {
-                var c: IconColor?
-                if let d = syncData(u), let img = UIImage(data: d) { c = analyze(img) }
-                store(id, c, c == nil ? "none" : "appstore")
-                sem.signal(); group.leave()
+            if let img = artwork[id], let c = analyze(img) {
+                store(id, c, "appstore")
+            } else {
+                store(id, nil, "none")
             }
         }
-        group.wait()
     }
 
     /// Debug helper: copy each app's resolved colour and its source to the clipboard.
@@ -225,16 +203,6 @@ enum IconColorIndex {
     private static func sourceOf(_ id: String) -> String {
         lock.lock(); defer { lock.unlock() }
         return source[id] ?? "none"
-    }
-
-    private static func syncData(_ url: URL) -> Data? {
-        let sem = DispatchSemaphore(value: 0)
-        var out: Data?
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 8
-        URLSession.shared.dataTask(with: req) { d, _, _ in out = d; sem.signal() }.resume()
-        _ = sem.wait(timeout: .now() + 10)
-        return out
     }
 
     private static func mainThreadIcon(_ bundleID: String) -> UIImage? {
