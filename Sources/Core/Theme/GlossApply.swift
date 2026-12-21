@@ -8,6 +8,7 @@
 
 import UIKit
 
+enum AppArtwork {
     private static let cacheDir: URL = {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("FacetArtwork", isDirectory: true)
