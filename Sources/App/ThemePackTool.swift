@@ -230,7 +230,7 @@ struct ThemePackTool: View {
             }
 
             Section {
-                Label(L("After you restart your device, themed icons may look grey. Refresh SpringBoard once and they'll come back to normal."), systemImage: "info.circle")
+                Text(L("After you restart your device, themed icons may look grey. Refresh SpringBoard once and they'll come back to normal."))
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
