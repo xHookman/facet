@@ -274,7 +274,11 @@ final class IconThemeStore {
         try writeRawFile(iconPath, data: iconPNG)
         log("wrote \(webclipID).webclip/icon.png (\(iconPNG.count)B)")
 
-        // 3. Write Info.plist with ApplicationBundleIdentifier (direct app launch, no Safari)
+        // 3. Write Info.plist. ApplicationBundleIdentifier launches the app directly.
+        // The URL key is omitted on purpose: an empty string is still a URL that iOS
+        // hands to the app on launch, which some apps mishandle (error banners, a blank
+        // Safari tab, or a crash). With no URL key there is nothing to hand over, and
+        // the app just opens. SpringBoard accepts the clip without it.
         let info: [String: Any] = [
             "ApplicationBundleIdentifier": cleanID,
             "Title": cleanTitle,
@@ -283,7 +287,6 @@ final class IconThemeStore {
             "IconIsPrecomposed": true,
             "IconIsScreenShotBased": false,
             "RemovalDisallowed": false,
-            "URL": "",
         ]
         guard let infoData = try? PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0) else {
             throw IconThemeError.io("could not encode WebClip Info.plist")
