@@ -523,8 +523,9 @@ final class IconThemeStore {
             "com.apple.facetime": "FaceTime",
         ]
         if let name = known[bundleID] { return name }
-        let last = bundleID.split(separator: ".").last.map(String.init) ?? bundleID
-        return last
+        // Everything outside the curated table: App Store name (when resolved),
+        // Apple's built-in apps, then a readable bundle-id fallback.
+        return AppName.name(for: bundleID)
     }
 }
 

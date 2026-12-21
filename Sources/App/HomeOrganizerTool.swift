@@ -50,6 +50,55 @@ struct HomeOrganizerTool: View {
             .reduce(0) { $0 + (model.includeFoldersForAI ? $1.totalApps : $1.looseApps.count) }
     }
 
+    @ViewBuilder private var quickActionsMenu: some View {
+        Section(L("Quick Local Actions")) {
+            Button {
+                Task { await model.prepareQuickActionPreview(.sort, descending: false) }
+            } label: {
+                Label(L("Sort Apps by Name (A → Z)"), systemImage: "arrow.up")
+            }
+            .disabled(model.busy || model.selectedPages.isEmpty)
+
+            Button {
+                Task { await model.prepareQuickActionPreview(.sort, descending: true) }
+            } label: {
+                Label(L("Sort Apps by Name (Z → A)"), systemImage: "arrow.down")
+            }
+            .disabled(model.busy || model.selectedPages.isEmpty)
+
+            Button {
+                Task { await model.prepareQuickActionPreview(.sort, sortKey: .color) }
+            } label: {
+                Label(L("Sort Apps by Icon Color"), systemImage: "paintpalette")
+            }
+            .disabled(model.busy || model.selectedPages.isEmpty)
+
+            Button(role: .destructive) {
+                Task { await model.prepareQuickActionPreview(.dissolve) }
+            } label: {
+                Label(L("Dissolve All Folders on Selected Pages"), systemImage: "folder.badge.minus")
+            }
+            .disabled(model.busy || model.selectedPages.isEmpty)
+        }
+
+        Section {
+            Button {
+                Task { await model.load(force: true) }
+            } label: {
+                Label(L("Reload Home Screen"), systemImage: "arrow.clockwise")
+            }
+            .disabled(model.busy)
+
+            if !model.messages.isEmpty {
+                Button(role: .destructive) {
+                    model.messages.removeAll()
+                } label: {
+                    Label(L("Clear Conversation"), systemImage: "trash")
+                }
+            }
+        }
+    }
+
     var body: some View {
         // Read the draft in this view's body, not only in deferred reader/glass content.
         let canSend = promptDraft.hasText && !model.isGenerating
@@ -103,45 +152,7 @@ struct HomeOrganizerTool: View {
                 .accessibilityLabel(L("Snapshots & Backup"))
 
                 Menu {
-                    Section(L("Quick Local Actions")) {
-                        Button {
-                            Task { await model.prepareQuickActionPreview(.sort, descending: false) }
-                        } label: {
-                            Label(L("Sort Apps by Name (A → Z)"), systemImage: "arrow.up")
-                        }
-                        .disabled(model.busy || model.selectedPages.isEmpty)
-
-                        Button {
-                            Task { await model.prepareQuickActionPreview(.sort, descending: true) }
-                        } label: {
-                            Label(L("Sort Apps by Name (Z → A)"), systemImage: "arrow.down")
-                        }
-                        .disabled(model.busy || model.selectedPages.isEmpty)
-
-                        Button(role: .destructive) {
-                            Task { await model.prepareQuickActionPreview(.dissolve) }
-                        } label: {
-                            Label(L("Dissolve All Folders on Selected Pages"), systemImage: "folder.badge.minus")
-                        }
-                        .disabled(model.busy || model.selectedPages.isEmpty)
-                    }
-
-                    Section {
-                        Button {
-                            Task { await model.load(force: true) }
-                        } label: {
-                            Label(L("Reload Home Screen"), systemImage: "arrow.clockwise")
-                        }
-                        .disabled(model.busy)
-
-                        if !model.messages.isEmpty {
-                            Button(role: .destructive) {
-                                model.messages.removeAll()
-                            } label: {
-                                Label(L("Clear Conversation"), systemImage: "trash")
-                            }
-                        }
-                    }
+                    quickActionsMenu
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
