@@ -426,6 +426,11 @@ final class IconThemeStore {
                                  wasReplaced: displaced, hideOriginal: hide) {
                 replaced.append(name)
             }
+            // SpringBoard re-adds any installed app that is on no page and not in the
+            // root `ignored` list, which otherwise brings a hidden original back on a
+            // new page after a respring. List it in `ignored` while hidden; drop it
+            // when restoring (hide == nil) or when the original stays visible.
+            setIgnored(&edited, id: bundle, present: hide == true)
             let bytes = try PropertyListSerialization.data(fromPropertyList: edited, format: .binary, options: 0)
             guard bytes.starts(with: Data("bplist00".utf8)),
                   let verified = try? StoredFile.dictionary(bytes, at: URL(fileURLWithPath: path)),
@@ -448,6 +453,35 @@ final class IconThemeStore {
             }
             throw error
         }
+    }
+
+    /// Add or remove `id` in the root `ignored` list (apps kept off the Home Screen,
+    /// in the App Library only). Entries are usually bundle-id strings, but some
+    /// layouts wrap them in a dict keyed by an identifier field, so match either.
+    private func setIgnored(_ dict: inout [String: Any], id: String, present: Bool) {
+        var ignored = (dict["ignored"] as? [Any]) ?? []
+        let has = ignored.contains { ignoredID($0) == id }
+        if present, !has {
+            if let template = ignored.first as? [String: Any],
+               let key = template.keys.first(where: { $0.lowercased().contains("identifier") }) {
+                ignored.append([key: id])
+            } else {
+                ignored.append(id)
+            }
+        } else if !present, has {
+            ignored.removeAll { ignoredID($0) == id }
+        }
+        dict["ignored"] = ignored
+    }
+
+    private func ignoredID(_ entry: Any) -> String? {
+        if let s = entry as? String { return s }
+        if let d = entry as? [String: Any] {
+            for (k, v) in d where k.lowercased().contains("identifier") {
+                if let s = v as? String { return s }
+            }
+        }
+        return nil
     }
 
     // MARK: - Low-level File Helpers
